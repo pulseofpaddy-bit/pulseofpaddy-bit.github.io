@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { palette, tokens } from "../../theme/tokens.js";
+import { homePalette, palette, tokens } from "../../theme/tokens.js";
+import { ScreenHero } from "../../components/shell/ScreenShell.jsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { EmptyState } from "../../components/ui/EmptyState.jsx";
 import { Input } from "../../components/ui/Input.jsx";
@@ -176,20 +177,8 @@ function IconButton({ label, onClick, disabled, children, isDark }) {
   );
 }
 
-function BackHeader({ title, subtitle, onBack, isDark, action }) {
-  const c = palette(isDark);
-  return (
-    <header style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px" }}>
-      <IconButton label="Back" onClick={onBack} isDark={isDark}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-      </IconButton>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <h1 style={{ margin: 0, fontSize: 22, letterSpacing: "-0.03em", color: c.text }}>{title}</h1>
-        {subtitle && <p style={{ margin: "2px 0 0", color: c.textMuted, fontSize: 13 }}>{subtitle}</p>}
-      </div>
-      {action}
-    </header>
-  );
+function BackHeader({ title, subtitle, onBack, isDark, action, image }) {
+  return <ScreenHero title={title} subtitle={subtitle} onBack={onBack} isDark={isDark} action={action} image={image || "/assets/heroes/movies.webp"} />;
 }
 
 function Skeletons({ isDark }) {
@@ -409,12 +398,13 @@ export function MoviesScreen({
     : null;
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", background: c.bg, color: c.text }}>
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", background: homePalette(isDark).bg, color: homePalette(isDark).ink }}>
       <BackHeader
         title={title}
         subtitle={subtitle}
         onBack={onBack}
         isDark={isDark}
+        image={nav?.movie?.backdrop || list[0]?.backdrop || streaming[0]?.backdrop}
         action={view === "regions" ? (
           <IconButton label="Refresh location" onClick={onRefreshLocation} isDark={isDark}>↻</IconButton>
         ) : null}

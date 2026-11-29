@@ -9,7 +9,6 @@ export const FEATURES = [
   "reservations",
   "clothing",
   "calc",
-  "contacts",
   "securefolder",
   "finance",
   "periodcal",

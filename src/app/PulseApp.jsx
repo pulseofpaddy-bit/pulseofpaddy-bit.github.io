@@ -4,6 +4,8 @@ import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
 import { HomeScreen } from "../components/shell/HomeScreen.jsx";
+import { ScreenHero, HEROES } from "../components/shell/ScreenShell.jsx";
+import { homePalette } from "../theme/tokens.js";
 import { SignInScreen } from "../components/shell/SignInScreen.jsx";
 import { OnboardingFlow } from "../components/shell/OnboardingFlow.jsx";
 import { BottomNav } from "../components/shell/BottomNav.jsx";
@@ -127,6 +129,7 @@ const FAMILY_MEMBER_LOOKUP = "https://pulse-family-default-rtdb.firebaseio.com/m
 const FAMILY_CLIENT_ID   = "360320151404-1miklman0sr6gends9nuuuggecauneea.apps.googleusercontent.com";
 const FAMILY_SCOPES      = "openid https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/calendar.readonly";
 const WORKSPACE_FOLDER   = "PulseApp_Workspace";
+// contacts stays in the workspace file list so an existing Contacts.json is not removed.
 const WORKSPACE_FILES    = { grocery:"Grocery.json", todos:"Todo.json", appointments:"Appointments.json", members:"Members.json", contacts:"Contacts.json", payReminders:"PayReminders.json", moneyLent:"MoneyLent.json" };
 
 
@@ -873,44 +876,26 @@ export default function PulseApp() {
   const autoIsDark = hour < 6 || hour >= 20;
   const isDark = themeOverride === null ? autoIsDark : themeOverride === "dark";
 
-  const T = isDark ? {
-    bg:          "#080A0E",
-    bgCard:      "rgba(255,255,255,0.04)",
-    bgModal:     "#080A0E",
-    bgNav:       "rgba(8,10,14,0.98)",
-    bgInput:     "rgba(255,255,255,0.07)",
-    bgActive:    "#ffffff",
-    border:      "rgba(255,255,255,0.07)",
-    borderMid:   "rgba(255,255,255,0.10)",
-    borderStrong:"rgba(255,255,255,0.12)",
-    text:        "#ffffff",
-    textSub:     "rgba(255,255,255,0.65)",
-    textMuted:   "rgba(255,255,255,0.4)",
-    textFaint:   "rgba(255,255,255,0.28)",
-    textActive:  "#080A0E",
-    shell:       "#1c1c1e",
-    skeleton:    "rgba(255,255,255,0.08)",
-    phoneShad:   "0 0 0 1px #2a2a2a,0 40px 80px rgba(0,0,0,0.9),inset 0 1px 0 rgba(255,255,255,0.05)",
-    themeBadge:  "🌙 Night",
-  } : {
-    bg:          "#F0F2F5",
-    bgCard:      "#FFFFFF",
-    bgModal:     "#F0F2F5",
-    bgNav:       "rgba(240,242,245,0.98)",
-    bgInput:     "rgba(0,0,0,0.06)",
-    bgActive:    "#111111",
-    border:      "rgba(0,0,0,0.08)",
-    borderMid:   "rgba(0,0,0,0.11)",
-    borderStrong:"rgba(0,0,0,0.14)",
-    text:        "#000000",
-    textSub:     "#111111",
-    textMuted:   "#333333",
-    textFaint:   "#555555",
+  const home = homePalette(isDark);
+  const T = {
+    bg:          home.bg,
+    bgCard:      isDark ? "rgba(255,255,255,0.06)" : "#ffffff",
+    bgModal:     home.bg,
+    bgNav:       isDark ? "rgba(16,18,40,0.94)" : "rgba(233,233,245,0.94)",
+    bgInput:     isDark ? "rgba(255,255,255,0.08)" : "#ffffff",
+    bgActive:    home.ink,
+    border:      isDark ? "rgba(255,255,255,0.1)" : "rgba(34,38,74,0.1)",
+    borderMid:   isDark ? "rgba(255,255,255,0.14)" : "rgba(34,38,74,0.14)",
+    borderStrong:isDark ? "rgba(255,255,255,0.18)" : "rgba(34,38,74,0.18)",
+    text:        home.ink,
+    textSub:     home.muted,
+    textMuted:   home.muted,
+    textFaint:   isDark ? "rgba(243,245,255,0.45)" : "#9aa0b8",
     textActive:  "#ffffff",
-    shell:       "#c8c8cc",
-    skeleton:    "rgba(0,0,0,0.07)",
-    phoneShad:   "0 0 0 1px #c0c0c5,0 40px 80px rgba(0,0,0,0.2),inset 0 1px 0 rgba(255,255,255,0.9)",
-    themeBadge:  "☀️ Day",
+    shell:       home.headerSolid,
+    skeleton:    isDark ? "rgba(255,255,255,0.08)" : "rgba(34,38,74,0.06)",
+    phoneShad:   home.shadow,
+    themeBadge:  isDark ? "Night" : "Day",
   };
 
   function goHome() {
@@ -2304,45 +2289,6 @@ export default function PulseApp() {
     { id:"Other",      label:"Other",     emoji:"🔍️", color:"#6B7280" },
   ];
 
-  // ─── CONTACTS STATE ────────────────────────────────────────
-  const [ctContacts, setCtContacts] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("pulse_contacts") || "[]"); } catch { return []; }
-  });
-  const [ctShowAdd, setCtShowAdd] = useState(false);
-  const [ctEditId, setCtEditId] = useState(null);
-  const [ctName, setCtName] = useState("");
-  const [ctPhone, setCtPhone] = useState("");
-  const [ctAddress, setCtAddress] = useState("");
-  const [ctMember, setCtMember] = useState("me");
-  const [ctSearch, setCtSearch] = useState("");
-  const [ctSelectedMember, setCtSelectedMember] = useState("all");
-
-  function ctSaveContacts(updated) {
-    setCtContacts(updated);
-    localStorage.setItem("pulse_contacts", JSON.stringify(updated));
-    if (fwWorkspace?.fileIds?.contacts && fwToken) {
-      fwWriteFile(fwWorkspace.fileIds.contacts, updated, fwToken).catch(()=>{});
-    }
-  }
-  function ctSaveContact() {
-    if (!ctName.trim()) return;
-    const entry = { id: ctEditId || Date.now(), name: ctName.trim(), phone: ctPhone.trim(), address: ctAddress.trim(), member: ctMember };
-    let updated;
-    if (ctEditId) {
-      updated = ctContacts.map(c => c.id === ctEditId ? entry : c);
-    } else {
-      updated = [...ctContacts, entry];
-    }
-    ctSaveContacts(updated);
-    setCtShowAdd(false); setCtEditId(null); setCtName(""); setCtPhone(""); setCtAddress("");
-  }
-  function ctDeleteContact(id) {
-    ctSaveContacts(ctContacts.filter(c => c.id !== id));
-  }
-  function ctEditContact(c) {
-    setCtEditId(c.id); setCtName(c.name); setCtPhone(c.phone); setCtAddress(c.address || ""); setCtMember(c.member || "me"); setCtShowAdd(true);
-  }
-
   // ─── FINANCE STATE ────────────────────────────────────────
   const [finTab, setFinTab] = useState("reminders"); // "reminders" | "lent"
   // Payment Reminders
@@ -3429,14 +3375,6 @@ export default function PulseApp() {
   }
 
   useEffect(() => {
-    if (fwWorkspace?.fileIds?.contacts && fwToken) {
-      fwReadFile(fwWorkspace.fileIds.contacts, fwToken).then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setCtContacts(data);
-          localStorage.setItem("pulse_contacts", JSON.stringify(data));
-        }
-      });
-    }
     if (fwWorkspace?.fileIds?.appointments && fwToken) {
       fwReadFile(fwWorkspace.fileIds.appointments, fwToken).then(data => {
         if (Array.isArray(data) && data.length > 0) {
@@ -3543,7 +3481,7 @@ export default function PulseApp() {
       `  </div>`,
       `  <div style="padding:28px 28px 8px;">`,
       `    <p style="color:#1f2937;font-size:15px;margin:0 0 16px;">Hi <strong>${toName}</strong>,</p>`,
-      `    <p style="color:#4b5563;font-size:14px;line-height:1.6;margin:0 0 20px;"><strong>${fromName}</strong> has added you to their <strong>PulseApp family workspace</strong>. PulseApp is your family hub for shared groceries, to-dos, appointments, contacts, movies, and more.</p>`,
+      `    <p style="color:#4b5563;font-size:14px;line-height:1.6;margin:0 0 20px;"><strong>${fromName}</strong> has added you to their <strong>PulseApp family workspace</strong>. PulseApp is your family hub for shared groceries, to-dos, appointments, movies, and more.</p>`,
       `    <div style="background:#f9f5ff;border:1px solid rgba(168,85,247,0.2);border-radius:14px;padding:18px 20px;margin-bottom:20px;">`,
       `      <p style="color:#6b21a8;font-size:13px;font-weight:700;margin:0 0 12px;">&#128241; How to install on your phone</p>`,
       `      <ol style="color:#374151;font-size:13px;line-height:1.8;margin:0;padding-left:18px;">`,
@@ -4160,11 +4098,6 @@ export default function PulseApp() {
               groceryDone={groceryItems.filter(i => i.done).length}
               todoPending={todoItems.filter(t => !t.done).length}
               todoDone={todoItems.filter(t => t.done).length}
-              events={[
-                ...apptItems.filter(a => !a.done && a.date).map(a => ({ id: `a-${a.id}`, date: String(a.date).slice(0, 10), label: a.doctorName || a.doctor || "Visit", kind: "Doctor", tab: "doctor" })),
-                ...todoItems.filter(t => !t.done && t.dueDate).map(t => ({ id: `t-${t.id}`, date: String(t.dueDate).slice(0, 10), label: t.text || "Task", kind: "To-do", tab: "todo" })),
-                ...resvItems.filter(r => !r.past && r.date).map(r => ({ id: `r-${r.id}`, date: String(r.date).slice(0, 10), label: r.name || r.type || "Trip", kind: "Travel", tab: "reservations" })),
-              ]}
               onAddGrocery={(text) => addGroceryItem(text)}
               onAddTodo={(text, due) => addTodo(text, due || "")}
               onAddVisit={({ doctorName, date }) => saveAppt({ doctor: "👨‍⚕️ Primary Care", doctorName, address: "", member: fwUser?.name || "", date, time: "", notes: "" })}
@@ -4207,6 +4140,7 @@ export default function PulseApp() {
         {/* ─── RESTAURANTS SECTION ────────────────────────────────────────*/}
         {mainTab === "restaurants" && (
           <>
+            <ScreenHero title="Nearby Eats" subtitle={userCity || "Places near you"} image={HEROES.restaurants} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <div style={{padding:"14px 16px 0",flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:4}}>
@@ -4361,6 +4295,7 @@ export default function PulseApp() {
         {/* ─── GROCERY SCREEN ────────────────────────────────────────*/}
         {mainTab === "grocery" && (
           <>
+            <ScreenHero title="Grocery" subtitle={"Shared family list"} image={HEROES.grocery} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 8px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               {/* Header */}
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
@@ -4550,6 +4485,7 @@ export default function PulseApp() {
         {/* ─── DOCTOR APPOINTMENTS SCREEN ────────────────────────────────────────*/}
         {mainTab === "doctor" && (
           <>
+            <ScreenHero title="Doctors" subtitle={"Visits and reminders"} image={HEROES.doctor} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
@@ -4720,6 +4656,7 @@ export default function PulseApp() {
         {/* ─── TODO SCREEN ────────────────────────────────────────*/}
         {mainTab === "todo" && (
           <>
+            <ScreenHero title="To-Do" subtitle={"Tasks for the household"} image={HEROES.todo} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
@@ -4876,6 +4813,7 @@ export default function PulseApp() {
         {/* ─── RESERVATIONS SCREEN ────────────────────────────────────────*/}
         {mainTab === "reservations" && (
           <>
+            <ScreenHero title="Travel" subtitle={"Trips and bookings"} image={HEROES.reservations} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
@@ -5157,6 +5095,7 @@ export default function PulseApp() {
         {/* ─── CLOTHING SCREEN ────────────────────────────────────────*/}
         {mainTab === "clothing" && (
           <>
+            <ScreenHero title="Clothing" subtitle={"Wishlist"} image={HEROES.clothing} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
@@ -5277,6 +5216,7 @@ export default function PulseApp() {
         {/* ─── CALC & CONVERT SCREEN ────────────────────────────────────────*/}
         {mainTab === "calc" && (
           <>
+            <ScreenHero title="Calc" subtitle={"Everyday tools"} image={HEROES.calc} isDark={isDark} onBack={goHome} />
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
@@ -5512,152 +5452,10 @@ export default function PulseApp() {
         )}
 
 
-        {/* ─── CONTACTS SCREEN ────────────────────────────────────────*/}
-        {mainTab === "contacts" && (
-          <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
-            {/* Header */}
-            <div style={{padding:"16px 20px 10px",display:"flex",alignItems:"center",gap:12,flexShrink:0}}>
-              <div onClick={()=>setMainTab(null)} style={{width:36,height:36,borderRadius:12,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.text} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-              </div>
-              <div style={{flex:1}}>
-                <h1 style={{fontSize:24,fontWeight:900,color:T.text,margin:0,letterSpacing:"-0.02em"}}>Contacts</h1>
-                <div style={{fontSize:10,color:T.textFaint,fontWeight:600,letterSpacing:"0.06em",textTransform:"uppercase"}}>Family Directory</div>
-              </div>
-              <div onClick={()=>{setCtEditId(null);setCtName("");setCtPhone("");setCtAddress("");setCtMember(ctSelectedMember!=="all"?ctSelectedMember:"me");setCtShowAdd(true);}} style={{padding:"8px 14px",borderRadius:12,background:"linear-gradient(135deg,#6366F1,#4F46E5)",color:"#fff",fontSize:12,fontWeight:800,cursor:"pointer"}}>+ Add</div>
-            </div>
-
-            <div style={{flex:1,overflowY:"auto",padding:"0 16px 20px",WebkitOverflowScrolling:"touch"}}>
-              {/* Member Tabs */}
-              <div style={{display:"flex",gap:6,marginBottom:14,overflowX:"auto",WebkitOverflowScrolling:"touch",paddingBottom:4}}>
-                {(() => {
-                  const tabs = [{key:"all",label:"All"}];
-                  tabs.push({key:"me",label:fwUser?.name?.split(" ")[0] || "Me"});
-                  (fwMembers||[]).filter(m=>m.email!==fwUser?.email).forEach(m=>{
-                    tabs.push({key:m.email,label:m.name?.split(" ")[0] || m.email});
-                  });
-                  return tabs.map(t=>(
-                    <div key={t.key} onClick={()=>setCtSelectedMember(t.key)} style={{padding:"7px 16px",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:ctSelectedMember===t.key?"linear-gradient(135deg,#6366F1,#4F46E5)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:ctSelectedMember===t.key?"#fff":T.text,transition:"all 0.15s"}}>{t.label}</div>
-                  ));
-                })()}
-              </div>
-
-              {/* Search */}
-              <div style={{marginBottom:14}}>
-                <input value={ctSearch} onChange={e=>setCtSearch(e.target.value)} placeholder="Search by name, phone, or address..." style={{width:"100%",padding:"10px 14px",borderRadius:14,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontSize:14,boxSizing:"border-box"}}/>
-              </div>
-
-              {/* Contact List */}
-              {(() => {
-                const filtered = ctContacts.filter(c => {
-                  if (ctSelectedMember !== "all" && (c.member || "me") !== ctSelectedMember) return false;
-                  if (ctSearch) {
-                    const s = ctSearch.toLowerCase();
-                    return (c.name||"").toLowerCase().includes(s) || (c.phone||"").includes(s) || (c.address||"").toLowerCase().includes(s);
-                  }
-                  return true;
-                });
-                if (filtered.length === 0) return (
-                  <div style={{textAlign:"center",padding:"40px 20px"}}>
-                    <div style={{fontSize:48,marginBottom:12}}>📇</div>
-                    <div style={{fontSize:16,fontWeight:800,color:T.text,marginBottom:4}}>{ctSearch ? "No matches found" : "No contacts yet"}</div>
-                    <div style={{fontSize:12,color:T.textFaint}}>{ctSearch ? "Try a different search" : "Tap + Add to save a contact"}</div>
-                  </div>
-                );
-
-                const memberNames = {"me": fwUser?.name || "Me"};
-                (fwMembers||[]).forEach(m => { if (m.email !== fwUser?.email) memberNames[m.email] = m.name || m.email; });
-
-                return filtered.map(c => {
-                  const ownerName = memberNames[c.member||"me"] || c.member;
-                  return (
-                  <div key={c.id} style={{background:T.bgCard,borderRadius:14,border:`1px solid ${T.border}`,padding:"12px 14px",marginBottom:8}}>
-                    <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
-                      <div style={{width:40,height:40,borderRadius:12,background:"rgba(99,102,241,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,fontWeight:800,color:"#6366F1",flexShrink:0}}>
-                        {c.name?.charAt(0)?.toUpperCase() || "?"}
-                      </div>
-                      <div style={{flex:1,minWidth:0}}>
-                        <div style={{fontSize:14,fontWeight:800,color:T.text}}>{c.name}</div>
-                        {c.phone && (
-                        <div style={{fontSize:12,color:T.textFaint,marginTop:2,display:"flex",alignItems:"center",gap:4}}>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={T.textFaint} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                          {c.phone}
-                        </div>
-                        )}
-                        {c.address && (
-                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}`} target="_blank" rel="noopener noreferrer" style={{fontSize:11,color:"#3B82F6",marginTop:3,display:"flex",alignItems:"flex-start",gap:4,textDecoration:"none",cursor:"pointer"}}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,marginTop:1}}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                            <span>{c.address}</span>
-                          </a>
-                        )}
-                        {ctSelectedMember === "all" && <div style={{fontSize:9,color:"#6366F1",fontWeight:700,marginTop:3}}>{ownerName}'s contact</div>}
-                      </div>
-                      <div style={{display:"flex",gap:5,flexShrink:0}}>
-                        {c.phone && (
-                        <a href={"tel:"+c.phone} style={{width:30,height:30,borderRadius:8,background:"rgba(34,197,94,0.1)",display:"flex",alignItems:"center",justifyContent:"center",textDecoration:"none"}}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        </a>
-                        )}
-                        <div onClick={()=>ctEditContact(c)} style={{width:30,height:30,borderRadius:8,background:"rgba(99,102,241,0.1)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                        </div>
-                        <div onClick={()=>ctDeleteContact(c.id)} style={{width:30,height:30,borderRadius:8,background:"rgba(239,68,68,0.1)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  );
-                });
-              })()}
-            </div>
-
-            {/* Add/Edit Contact Modal */}
-            {ctShowAdd && (
-              <div style={{position:"fixed",inset:0,zIndex:200,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>{setCtShowAdd(false);setCtEditId(null);}}>
-                <div onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:420,background:T.bg,borderRadius:"24px 24px 0 0",padding:"20px 20px max(40px,calc(40px + env(safe-area-inset-bottom,0px)))",maxHeight:"85vh",overflowY:"auto",WebkitOverflowScrolling:"touch"}}>
-                  <div style={{width:40,height:4,borderRadius:2,background:T.border,margin:"0 auto 16px"}}/>
-                  <h2 style={{fontSize:20,fontWeight:900,color:T.text,margin:"0 0 14px"}}>{ctEditId ? "Edit Contact" : "Add Contact"}</h2>
-
-                  {/* Family Member */}
-                  <div style={{marginBottom:14}}>
-                    <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>For Family Member</div>
-                    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-                      <div onClick={()=>setCtMember("me")} style={{padding:"8px 14px",borderRadius:12,fontSize:11,fontWeight:700,cursor:"pointer",background:ctMember==="me"?"#6366F1":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:ctMember==="me"?"#fff":T.text}}>{fwUser?.name?.split(" ")[0] || "Me"}</div>
-                      {(fwMembers||[]).filter(m=>m.email!==fwUser?.email).map(m=>(
-                        <div key={m.email} onClick={()=>setCtMember(m.email)} style={{padding:"8px 14px",borderRadius:12,fontSize:11,fontWeight:700,cursor:"pointer",background:ctMember===m.email?"#6366F1":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:ctMember===m.email?"#fff":T.text}}>{m.name?.split(" ")[0] || m.email}</div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Name */}
-                  <div style={{marginBottom:12}}>
-                    <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Friend's Name *</div>
-                    <input value={ctName} onChange={e=>setCtName(e.target.value)} placeholder="e.g. John Smith" style={{width:"100%",padding:"10px 14px",borderRadius:12,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontSize:14,boxSizing:"border-box"}}/>
-                  </div>
-
-                  {/* Phone */}
-                  <div style={{marginBottom:12}}>
-                    <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Phone</div>
-                    <input value={ctPhone} onChange={e=>setCtPhone(e.target.value)} placeholder="Phone number" type="tel" style={{width:"100%",padding:"10px 14px",borderRadius:12,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontSize:14,boxSizing:"border-box"}}/>
-                  </div>
-
-                  {/* Address */}
-                  <div style={{marginBottom:16}}>
-                    <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Address</div>
-                    <textarea value={ctAddress} onChange={e=>setCtAddress(e.target.value)} placeholder="Street, City, State, ZIP" rows={2} style={{width:"100%",padding:"10px 14px",borderRadius:12,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontSize:14,resize:"none",boxSizing:"border-box"}}/>
-                  </div>
-
-                  <div onClick={ctSaveContact} style={{width:"100%",padding:"14px",borderRadius:14,background:"linear-gradient(135deg,#6366F1,#4F46E5)",color:"#fff",fontSize:15,fontWeight:800,textAlign:"center",cursor:"pointer",boxSizing:"border-box"}}>{ctEditId ? "Update Contact" : "Save Contact"}</div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* ─── SECURE FOLDER SCREEN ────────────────────────────────────────*/}
         {mainTab === "securefolder" && (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
+          <ScreenHero title="Secure" subtitle={"Vault"} image={HEROES.securefolder} isDark={isDark} onBack={() => { goHome(); sfLock(); }} />
             {/* Header */}
             <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:sfUnlocked?12:0}}>
@@ -5967,6 +5765,7 @@ export default function PulseApp() {
         {/* ─── PERIOD CALENDAR SCREEN ────────────────────────────────────────*/}
         {mainTab === "periodcal" && canViewHealthLogs((fwMembers||[]).find(m=>m.email===fwUser?.email)) && (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
+          <ScreenHero title="Cycle" subtitle={"Private tracker"} image={HEROES.periodcal} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <div style={{padding:"16px 20px 10px",display:"flex",alignItems:"center",gap:12,flexShrink:0}}>
               <div onClick={()=>setMainTab(null)} style={{width:36,height:36,borderRadius:12,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
@@ -6428,6 +6227,7 @@ export default function PulseApp() {
           const overdueReminders = payReminders.filter(r=>!r.paid && r.dueDate < today);
           return (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
+            <ScreenHero title="Finance" subtitle={"Reminders and lending"} image={HEROES.finance} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <div style={{padding:"20px 20px 14px",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div>
@@ -6668,6 +6468,7 @@ export default function PulseApp() {
         {/* ─── SETTINGS SCREEN ────────────────────────────────────────*/}
         {mainTab === "settings" && (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
+          <ScreenHero title="Settings" subtitle={"Personal preferences"} image={HEROES.settings} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <header style={{padding:"calc(16px + env(safe-area-inset-top)) 20px 12px",flexShrink:0}}>
               <h1 style={{fontSize:28,fontWeight:700,color:T.text,letterSpacing:"-0.03em",margin:0}}>Settings</h1>
@@ -6916,6 +6717,7 @@ export default function PulseApp() {
         {/* ─── FAMILY WORKSPACE MANAGEMENT ────────────────────────────────────────*/}
         {mainTab === "family" && (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.4s ease"}}>
+          <ScreenHero title="Family" subtitle={"Household"} image={HEROES.family} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <div style={{padding:"14px 20px 10px",borderBottom:`1px solid ${T.border}`,display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
               <div onClick={()=>setMainTab(null)} style={{cursor:"pointer",color:T.textFaint,padding:"6px 10px",background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",borderRadius:20,display:"flex",alignItems:"center"}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
