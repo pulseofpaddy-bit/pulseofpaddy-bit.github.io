@@ -6,7 +6,7 @@ import { HomeIcon } from "./HomeIcons.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
 import { Button } from "../ui/Button.jsx";
 import { Input } from "../ui/Input.jsx";
-import { completionRatio, localISODate, stripDays } from "./homeDates.js";
+import { completionRatio } from "./homeDates.js";
 
 const TILES = [
   { key: "movies", label: "Movies", hint: "Theater and streaming" },
@@ -17,7 +17,6 @@ const TILES = [
   { key: "reservations", label: "Travel", hint: "Bookings" },
   { key: "clothing", label: "Clothing", hint: "Wishlist" },
   { key: "calc", label: "Calc", hint: "Tools" },
-  { key: "contacts", label: "Contacts", hint: "Directory" },
   { key: "securefolder", label: "Secure", hint: "Vault" },
   { key: "finance", label: "Finance", hint: "Money" },
 ];
@@ -48,7 +47,6 @@ export function HomeScreen({
   groceryDone = 0,
   todoPending = 0,
   todoDone = 0,
-  events = [],
   onAddGrocery,
   onAddTodo,
   onAddVisit,
@@ -61,7 +59,6 @@ export function HomeScreen({
   const [addKind, setAddKind] = useState("grocery");
   const [draft, setDraft] = useState("");
   const [draftDate, setDraftDate] = useState("");
-  const [selectedDay, setSelectedDay] = useState(() => localISODate(new Date()));
   const tiles = useMemo(() => {
     const list = [...TILES];
     if (canViewHealthLogs(me)) list.splice(8, 0, { key: "periodcal", label: "Cycle", hint: "Private" });
@@ -69,8 +66,6 @@ export function HomeScreen({
     if (!q) return list;
     return list.filter((tile) => `${tile.label} ${tile.hint}`.toLowerCase().includes(q));
   }, [me, query]);
-  const days = useMemo(() => stripDays(events, new Date(), 7), [events]);
-  const selected = days.find((day) => day.key === selectedDay) || days[0];
   const ratio = completionRatio(groceryDone + todoDone, groceryPending + todoPending);
   const now = new Date();
   const initial = firstName(userName || me?.name).slice(0, 1).toUpperCase();
@@ -133,50 +128,12 @@ export function HomeScreen({
             </div>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.82 }}>{groceryPending} grocery left · {todoPending} to-dos pending</p>
           </section>
-          <svg viewBox="0 0 390 78" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 64, margin: "8px -16px -1px" }}>
-            <path d="M0 0 H390 V14 C300 14 270 74 168 74 C86 74 48 28 0 40 Z" fill={c.headerSolid} />
+          <svg viewBox="0 0 390 128" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 112, margin: "0 -16px -1px" }}>
+            <path d="M0 0 H390 V8 C348 10 292 124 176 124 C78 124 40 36 0 58 Z" fill={c.headerSolid} />
           </svg>
         </header>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "4px 16px 168px" }}>
-          <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8, scrollbarWidth: "none" }} aria-label="Upcoming days">
-            {days.map((day) => {
-              const on = day.key === selected?.key;
-              return (
-                <button
-                  key={day.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setSelectedDay(day.key)}
-                  style={{
-                    flex: "0 0 auto",
-                    minWidth: 64,
-                    minHeight: tokens.tap,
-                    border: "none",
-                    borderRadius: 18,
-                    background: on ? "linear-gradient(180deg, #4d568f, #22264a)" : c.chip,
-                    color: c.chipText,
-                    boxShadow: on ? `0 0 16px ${c.glow}` : "none",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span style={{ display: "block", fontSize: 16, fontWeight: 800 }}>{day.day}</span>
-                  <span style={{ display: "block", fontSize: 10, letterSpacing: "0.06em" }}>{day.month}</span>
-                </button>
-              );
-            })}
-          </div>
-          {selected?.items?.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, margin: "4px 0 12px" }}>
-              {selected.items.map((item) => (
-                <button key={item.id} type="button" onClick={() => onOpen(item.tab)} style={{ minHeight: tokens.tap, textAlign: "left", borderRadius: 16, border: `1px solid ${c.glassBorder}`, background: c.glass, color: c.ink, padding: "8px 12px", cursor: "pointer" }}>
-                  <span style={{ fontWeight: 700 }}>{item.label}</span>
-                  <span style={{ display: "block", fontSize: 12, color: c.muted }}>{item.kind}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "8px 0 12px" }}>
             <h2 style={{ margin: 0, fontSize: 14, letterSpacing: "0.04em", color: c.muted }}>Recents</h2>
             <div role="group" aria-label="Layout" style={{ display: "flex", gap: 4 }}>
@@ -216,7 +173,7 @@ export function HomeScreen({
         <nav aria-label="Home actions" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(14px + env(safe-area-inset-bottom))", width: "min(440px, calc(100% - 28px))", height: 74, borderRadius: 37, background: c.glass, border: `1px solid ${c.glassBorder}`, boxShadow: c.shadow, backdropFilter: "blur(16px)", display: "flex", alignItems: "center", justifyContent: "space-around", zIndex: 40 }}>
           <button type="button" aria-current="page" aria-label="Home" onClick={() => onOpen(null)} style={navBtn(c)}><HomeMark /></button>
           <button type="button" aria-label="Quick add" onClick={() => setAddOpen(true)} style={{ width: 68, height: 68, marginTop: -36, borderRadius: 34, border: "none", color: "#fff", cursor: "pointer", background: "linear-gradient(180deg, #6d78c9 0%, #22264a 70%)", boxShadow: `0 10px 20px rgba(34,38,74,0.35), inset 0 1px 0 rgba(255,255,255,0.45), 0 0 18px ${c.glow}` }}>
-            <ArrowMark />
+            <PlusMark />
           </button>
           <button type="button" aria-label="Settings" onClick={onSettings} style={navBtn(c)}><DotMark /></button>
         </nav>
@@ -340,11 +297,10 @@ function HomeMark() {
 function DotMark() {
   return <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" /><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
 }
-function ArrowMark() {
+function PlusMark() {
   return (
     <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M16 6a6 6 0 1 0 1.5 4" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M16 3v4h-4" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 5v14M5 12h14" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }
