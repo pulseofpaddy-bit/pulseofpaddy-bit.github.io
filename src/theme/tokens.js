@@ -51,7 +51,6 @@ export const homeTheme = {
     focus: "#3a3f7a",
     chip: "#22264a",
     chipText: "#f4f6ff",
-    search: "rgba(14, 16, 36, 0.45)",
   },
   dark: {
     bg: "#12152c",
@@ -67,7 +66,6 @@ export const homeTheme = {
     focus: "#9eb6ff",
     chip: "#2a3168",
     chipText: "#f4f6ff",
-    search: "rgba(0, 0, 0, 0.35)",
   },
 };
 
