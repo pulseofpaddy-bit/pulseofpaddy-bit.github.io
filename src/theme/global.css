@@ -29,6 +29,7 @@ a:focus-visible,
 
 /* The photo header is the screen title. Hide the older back control and serif title that sat under it. */
 [title="Back to Home"] { display: none !important; }
+h1[style*="Georgia"],
 h2[style*="Georgia"] { display: none !important; }
 
 @keyframes pulse-pop { from { transform: scale(0.96); } to { transform: scale(1); } }

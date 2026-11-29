@@ -901,6 +901,7 @@ export default function PulseApp() {
     phoneShad:   home.shadow,
     themeBadge:  isDark ? "Night" : "Day",
   };
+  const chipOn = T.bgActive;
 
   function goHome() {
     setMainTab(null);
@@ -4209,11 +4210,11 @@ export default function PulseApp() {
                   return (
                     <button key={cu.id} onClick={()=>setRestaurantCuisine(cu.id)}
                       style={{
-                        flexShrink:0,minHeight:44,padding:"0 16px",borderRadius:24,border:"none",cursor:"pointer",
+                        flexShrink:0,minHeight:44,padding:"0 16px",borderRadius:24,cursor:"pointer",
                         fontSize:12,fontWeight:active?700:500,letterSpacing:"0.01em",
                         background:active?T.bgActive:T.bgCard,
                         color:active?"#fff":T.text,
-                        boxShadow:active?"0 2px 8px rgba(34,197,94,0.3)":(isDark?"none":"0 1px 3px rgba(0,0,0,0.06)"),
+                        boxShadow:active?"0 2px 8px rgba(34,38,74,0.25)":(isDark?"none":"0 1px 3px rgba(0,0,0,0.06)"),
                         border:active?"none":(isDark?"1px solid rgba(255,255,255,0.08)":`1px solid rgba(0,0,0,0.06)`),
                         display:"flex",alignItems:"center",gap:6,
                         transition:"all 0.2s ease",WebkitTapHighlightColor:"transparent"
@@ -4242,7 +4243,7 @@ export default function PulseApp() {
                 <div style={{textAlign:"center",paddingTop:60}}>
                   <div style={{fontSize:40,marginBottom:12}}>😭</div>
                   <div style={{fontSize:13,color:T.textMuted,marginBottom:20}}>{restaurantError}</div>
-                  <div onClick={()=>{const d={lat:42.3098,lng:-83.4827};setUserCoords(d);setUserCity("Canton, MI");setRestaurantError(null);fetchNearby(d.lat,d.lng,restaurantCuisine);}} style={{display:"inline-block",background:"#22C55E",borderRadius:14,padding:"11px 22px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>Try Again</div>
+                  <div onClick={()=>{const d={lat:42.3098,lng:-83.4827};setUserCoords(d);setUserCity("Canton, MI");setRestaurantError(null);fetchNearby(d.lat,d.lng,restaurantCuisine);}} style={{display:"inline-block",background:chipOn,borderRadius:14,padding:"11px 22px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>Try Again</div>
                 </div>
               )}
 
@@ -4291,7 +4292,7 @@ export default function PulseApp() {
                   {/* Action Buttons */}
                   <div style={{display:"flex",alignItems:"center",gap:8}}>
                     <a href={`https://maps.google.com/?q=${encodeURIComponent(r.name+" "+r.address)}`} target="_blank" rel="noopener noreferrer" style={{flex:1,textDecoration:"none"}}>
-                      <div style={{background:"#22C55E",borderRadius:12,padding:"10px",display:"flex",alignItems:"center",justifyContent:"center",gap:6,cursor:"pointer",minHeight:42}}>
+                      <div style={{background:chipOn,borderRadius:12,padding:"10px",display:"flex",alignItems:"center",justifyContent:"center",gap:6,cursor:"pointer",minHeight:42}}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                         <span style={{fontSize:13,fontWeight:700,color:"#fff"}}>Maps</span>
                       </div>
@@ -4333,7 +4334,7 @@ export default function PulseApp() {
                 </div>
                 <div style={{display:"flex",gap:8,alignItems:"center"}}>
                 {groceryItems.some(i=>i.done) && (
-                  <div onClick={clearDoneItems} style={{fontSize:11,fontWeight:700,color:"#FF3B5C",cursor:"pointer",background:"rgba(255,59,92,0.1)",padding:"6px 12px",borderRadius:20}}>
+                  <div onClick={clearDoneItems} style={{fontSize:11,fontWeight:700,color:"#FF3B5C",cursor:"pointer",background:"rgba(255,59,92,0.1)",padding:"0 14px",minHeight:44,borderRadius:999}}>
                     Clear Done
                   </div>
                 )}
@@ -4374,12 +4375,12 @@ export default function PulseApp() {
                   <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
                     <input autoFocus value={newStoreInput} onChange={e=>setNewStoreInput(e.target.value)}
                       onKeyDown={e=>e.key==="Enter"&&addGroceryStore()}
-                      placeholder="Store name…" style={{width:90,background:T.bgInput,border:"1px solid #FFB800",borderRadius:20,padding:"5px 10px",fontSize:11,color:T.text,outline:"none"}}/>
-                    <div onClick={addGroceryStore} style={{padding:"5px 10px",borderRadius:20,background:"#FFB800",color:"#000",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✔</div>
+                      placeholder="Store name…" style={{width:90,background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",fontSize:11,color:T.text,outline:"none"}}/>
+                    <div onClick={addGroceryStore} style={{padding:"0 14px",minHeight:44,borderRadius:999,background:chipOn,color:"#fff",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✔</div>
                     <div onClick={()=>{setShowAddStore(false);setNewStoreInput("");}} style={{padding:"5px 8px",borderRadius:20,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,fontSize:11,cursor:"pointer",flexShrink:0}}>❌</div>
                   </div>
                 ) : (
-                  <div onClick={()=>setShowAddStore(true)} style={{flexShrink:0,padding:"5px 10px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:600,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,border:`1px dashed ${T.border}`}}>+ Store</div>
+                  <div onClick={()=>setShowAddStore(true)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:600,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,border:`1px dashed ${T.border}`}}>+ Store</div>
                 )}
               </div>
 
@@ -4576,7 +4577,7 @@ export default function PulseApp() {
                   <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{clothingItems.filter(c=>!c.purchased).length} to buy · {clothingItems.filter(c=>c.purchased).length} purchased</div>
                 </div>
                 {clothingItems.some(c=>c.purchased) && (
-                  <div onClick={async()=>{const done=clothingItems.filter(c=>c.purchased);setClothingItems(p=>p.filter(c=>!c.purchased));try{await Promise.all(done.map(c=>fetch(`${CLOTHING_URL}/${c.id}.json`,{method:"DELETE"})));}catch(e){}}} style={{fontSize:11,fontWeight:700,color:"#F43F5E",cursor:"pointer",background:"rgba(244,63,94,0.1)",padding:"6px 12px",borderRadius:20}}>Clear Bought</div>
+                  <div onClick={async()=>{const done=clothingItems.filter(c=>c.purchased);setClothingItems(p=>p.filter(c=>!c.purchased));try{await Promise.all(done.map(c=>fetch(`${CLOTHING_URL}/${c.id}.json`,{method:"DELETE"})));}catch(e){}}} style={{fontSize:11,fontWeight:700,color:"#F43F5E",cursor:"pointer",background:"rgba(244,63,94,0.1)",padding:"0 14px",minHeight:44,borderRadius:999}}>Clear Bought</div>
                 )}
               </div>
 
@@ -4585,7 +4586,7 @@ export default function PulseApp() {
                 {["all", ...familyMembers].map(m=>{
                   const active = clothingMember === m;
                   return (
-                    <div key={m} style={{flexShrink:0,display:"flex",alignItems:"center",gap:4,padding:"5px 10px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?"#F43F5E":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>
+                    <div key={m} style={{flexShrink:0,display:"flex",alignItems:"center",gap:4,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>
                       <span onClick={()=>setClothingMember(m)}>{m==="all"?"👥 All":`👤 ${m}`}</span>
                       {m !== "all" && <span onClick={()=>removeFamilyMember(m)} style={{fontSize:9,opacity:0.6,marginLeft:2,cursor:"pointer"}}>❌</span>}
                     </div>
@@ -4595,12 +4596,12 @@ export default function PulseApp() {
                   <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
                     <input autoFocus value={newMemberInput} onChange={e=>setNewMemberInput(e.target.value)}
                       onKeyDown={e=>e.key==="Enter"&&addFamilyMember()}
-                      placeholder="Name…" style={{width:80,background:T.bgInput,border:"1px solid #F43F5E",borderRadius:20,padding:"5px 10px",fontSize:11,color:T.text,outline:"none"}}/>
-                    <div onClick={addFamilyMember} style={{padding:"5px 10px",borderRadius:20,background:"#F43F5E",color:"#fff",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✔</div>
+                      placeholder="Name…" style={{width:80,background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",fontSize:11,color:T.text,outline:"none"}}/>
+                    <div onClick={addFamilyMember} style={{padding:"0 14px",minHeight:44,borderRadius:999,background:chipOn,color:"#fff",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✔</div>
                     <div onClick={()=>{setShowAddMember(false);setNewMemberInput("");}} style={{padding:"5px 8px",borderRadius:20,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,fontSize:11,cursor:"pointer",flexShrink:0}}>❌</div>
                   </div>
                 ) : (
-                  <div onClick={()=>setShowAddMember(true)} style={{flexShrink:0,padding:"5px 10px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:600,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,border:`1px dashed ${T.border}`}}>+ Add</div>
+                  <div onClick={()=>setShowAddMember(true)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:600,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,border:`1px dashed ${T.border}`}}>+ Add</div>
                 )}
               </div>
 
@@ -4608,18 +4609,18 @@ export default function PulseApp() {
               <div style={{display:"flex",gap:6,overflowX:"auto",marginBottom:10,paddingBottom:2}}>
                 {CLOTHING_CATEGORIES.map(c=>{
                   const active = clothingCategory === c.id;
-                  return <div key={c.id} onClick={()=>setClothingCategory(c.id)} style={{flexShrink:0,padding:"5px 11px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?c.color:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>{c.emoji} {c.label}</div>;
+                  return <div key={c.id} onClick={()=>setClothingCategory(c.id)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>{c.emoji} {c.label}</div>;
                 })}
               </div>
 
               {/* Add input */}
-              <div style={{background:isDark?"rgba(244,63,94,0.1)":"rgba(244,63,94,0.07)",border:"1px solid rgba(244,63,94,0.25)",borderRadius:16,padding:"12px 14px"}}>
-                <div style={{fontSize:11,color:"#F43F5E",fontWeight:700,marginBottom:8}}>
+              <div style={{background:isDark?"rgba(158,182,255,0.12)":"rgba(34,38,74,0.06)",border:`1px solid ${T.border}`,borderRadius:16,padding:"12px 14px"}}>
+                <div style={{fontSize:11,color:T.text,fontWeight:700,marginBottom:8}}>
                   👔 Adding {clothingCategory==="all"?"item":clothingCategory} for {clothingMember==="all"?"family":clothingMember}
                 </div>
                 <div style={{display:"flex",gap:8}}>
-                  <input value={clothingInput} onChange={e=>setClothingInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addClothingItem()} placeholder="e.g. Blue jeans size 32, Nike sneakers…" style={{flex:1,background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:"1px solid rgba(244,63,94,0.3)",borderRadius:12,padding:"10px 13px",fontSize:13,color:T.text,outline:"none",fontFamily:"inherit"}}/>
-                  <div onClick={addClothingItem} style={{background:"#F43F5E",borderRadius:12,padding:"10px 16px",cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:"#fff"}}>➕</div>
+                  <input value={clothingInput} onChange={e=>setClothingInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addClothingItem()} placeholder="e.g. Blue jeans size 32, Nike sneakers…" style={{flex:1,background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:`1px solid ${T.border}`,borderRadius:12,padding:"10px 13px",fontSize:13,color:T.text,outline:"none",fontFamily:"inherit"}}/>
+                  <div onClick={addClothingItem} style={{background:chipOn,borderRadius:12,padding:"10px 16px",cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:"#fff"}}>➕</div>
                 </div>
               </div>
             </div>
@@ -4665,7 +4666,7 @@ export default function PulseApp() {
                           const cat = catMap[c.category] || catMap["Other"];
                           return (
                             <div key={c.id} style={{display:"flex",alignItems:"center",gap:12,background:isDark?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.03)",borderRadius:16,padding:"12px 14px",marginBottom:8,border:`1px solid ${T.border}`,opacity:0.55}}>
-                              <div onClick={()=>toggleClothing(c.id,c.purchased)} style={{width:24,height:24,borderRadius:8,background:"#F43F5E",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,fontSize:12,color:"#fff",fontWeight:800}}>✔</div>
+                              <div onClick={()=>toggleClothing(c.id,c.purchased)} style={{width:24,height:24,borderRadius:8,background:chipOn,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,fontSize:12,color:"#fff",fontWeight:800}}>✔</div>
                               <div style={{flex:1,minWidth:0}}>
                                 <div style={{fontSize:14,fontWeight:500,color:T.textMuted,textDecoration:"line-through"}}>{c.text}</div>
                                 <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{cat.emoji} {c.category} · 👤 {c.member||"Family"}</div>
@@ -4703,7 +4704,7 @@ export default function PulseApp() {
                   {id:"units",     label:"Units",      emoji:"📍"},
                 ].map(t => {
                   const a = calcTab === t.id;
-                  return <div key={t.id} onClick={()=>setCalcTab(t.id)} style={{flexShrink:0,padding:"6px 14px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:a?700:500,background:a?"linear-gradient(135deg,#14B8A6,#06B6D4)":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:a?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.emoji} {t.label}</div>;
+                  return <div key={t.id} onClick={()=>setCalcTab(t.id)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:a?700:500,background:a?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:a?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.emoji} {t.label}</div>;
                 })}
               </div>
             </div>
@@ -4732,15 +4733,15 @@ export default function PulseApp() {
                         style={{width:"100%",boxSizing:"border-box",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"10px 14px",fontSize:22,fontWeight:800,color:T.text,outline:"none",marginBottom:10}}/>
                       {/* Quick % buttons */}
                       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-                        {tips.map(p => <div key={p} onClick={()=>setDiscPercent(String(p))} style={{padding:"5px 12px",borderRadius:20,background:discPercent==String(p)?"#14B8A6":(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:discPercent==String(p)?"#fff":T.textMuted,fontSize:11,fontWeight:700,cursor:"pointer"}}>{p}%</div>)}
+                        {tips.map(p => <div key={p} onClick={()=>setDiscPercent(String(p))} style={{padding:"5px 12px",borderRadius:20,background:discPercent==String(p)?chipOn:(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:discPercent==String(p)?"#fff":T.textMuted,fontSize:11,fontWeight:700,cursor:"pointer"}}>{p}%</div>)}
                       </div>
                     </div>
                     {final !== null && (
-                      <div style={{background:"linear-gradient(135deg,rgba(20,184,166,0.15),rgba(6,182,212,0.1))",border:"1px solid rgba(20,184,166,0.3)",borderRadius:18,padding:"20px 16px"}}>
+                      <div style={{background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:18,padding:"20px 16px"}}>
                         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
                           <div>
-                            <div style={{fontSize:10,color:"#14B8A6",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>You Save</div>
-                            <div style={{fontSize:32,fontWeight:900,color:"#14B8A6"}}>${saving.toFixed(2)}</div>
+                            <div style={{fontSize:10,color:T.text,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>You Save</div>
+                            <div style={{fontSize:32,fontWeight:900,color:T.text}}>${saving.toFixed(2)}</div>
                           </div>
                           <div style={{textAlign:"right"}}>
                             <div style={{fontSize:10,color:T.textFaint,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>You Pay</div>
@@ -4749,7 +4750,7 @@ export default function PulseApp() {
                         </div>
                         <div style={{height:1,background:T.border,marginBottom:10}}/>
                         <div style={{fontSize:11,color:T.textFaint}}>
-                          Original <strong style={{color:T.text}}>${orig.toFixed(2)}</strong> → {pct}% off → Save <strong style={{color:"#14B8A6"}}>${saving.toFixed(2)}</strong>
+                          Original <strong style={{color:T.text}}>${orig.toFixed(2)}</strong> → {pct}% off → Save <strong style={{color:T.text}}>${saving.toFixed(2)}</strong>
                         </div>
                       </div>
                     )}
@@ -4778,7 +4779,7 @@ export default function PulseApp() {
                     {/* Simple / Compound toggle */}
                     <div style={{display:"flex",gap:6,marginBottom:14}}>
                       {["simple","compound"].map(type => (
-                        <div key={type} onClick={()=>setIntType(type)} style={{flex:1,textAlign:"center",padding:"9px",borderRadius:14,cursor:"pointer",fontSize:12,fontWeight:700,background:intType===type?"linear-gradient(135deg,#14B8A6,#06B6D4)":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:intType===type?"#fff":T.textMuted,textTransform:"capitalize"}}>{type}</div>
+                        <div key={type} onClick={()=>setIntType(type)} style={{flex:1,textAlign:"center",padding:"9px",borderRadius:14,cursor:"pointer",fontSize:12,fontWeight:700,background:intType===type?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:intType===type?"#fff":T.textMuted,textTransform:"capitalize"}}>{type}</div>
                       ))}
                     </div>
                     <div style={{background:T.bgCard,borderRadius:18,padding:"16px",marginBottom:12,border:`1px solid ${T.border}`}}>
@@ -4795,11 +4796,11 @@ export default function PulseApp() {
                       ))}
                     </div>
                     {total !== null && (
-                      <div style={{background:"linear-gradient(135deg,rgba(20,184,166,0.15),rgba(6,182,212,0.1))",border:"1px solid rgba(20,184,166,0.3)",borderRadius:18,padding:"20px 16px"}}>
+                      <div style={{background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:18,padding:"20px 16px"}}>
                         <div style={{display:"flex",justifyContent:"space-between",marginBottom:12}}>
                           <div>
-                            <div style={{fontSize:10,color:"#14B8A6",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>Interest Earned</div>
-                            <div style={{fontSize:30,fontWeight:900,color:"#14B8A6"}}>${interest.toFixed(2)}</div>
+                            <div style={{fontSize:10,color:T.text,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>Interest Earned</div>
+                            <div style={{fontSize:30,fontWeight:900,color:T.text}}>${interest.toFixed(2)}</div>
                           </div>
                           <div style={{textAlign:"right"}}>
                             <div style={{fontSize:10,color:T.textFaint,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em"}}>Total Amount</div>
@@ -4829,18 +4830,18 @@ export default function PulseApp() {
                   <div>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
                       <div style={{fontSize:13,fontWeight:800,color:T.text}}>📱 Currency Converter</div>
-                      <div onClick={fetchCurrRate} style={{fontSize:10,color:"#14B8A6",fontWeight:700,cursor:"pointer",background:"rgba(20,184,166,0.1)",padding:"5px 10px",borderRadius:20}}>
+                      <div onClick={fetchCurrRate} style={{fontSize:10,color:T.text,fontWeight:700,cursor:"pointer",background:isDark?"rgba(158,182,255,0.12)":"rgba(34,38,74,0.06)",padding:"0 14px",minHeight:44,borderRadius:999}}>
                         {currRateLoading ? "Fetching…" : `↻ Live Rate`}
                       </div>
                     </div>
                     <div style={{background:"rgba(20,184,166,0.08)",border:"1px solid rgba(20,184,166,0.2)",borderRadius:14,padding:"10px 14px",marginBottom:14,fontSize:12,color:T.textMuted}}>
-                      1 USD = <strong style={{color:"#14B8A6",fontSize:14}}>₹{rate.toFixed(2)}</strong> INR
+                      1 USD = <strong style={{color:T.text,fontSize:14}}>₹{rate.toFixed(2)}</strong> INR
                       <span style={{fontSize:10,color:T.textFaint,marginLeft:8}}>via open.er-api.com</span>
                     </div>
                     {/* Direction toggle */}
                     <div style={{display:"flex",gap:6,marginBottom:14}}>
                       {[{id:"usdToInr",label:"USD → INR"},{id:"inrToUsd",label:"INR → USD"}].map(d => (
-                        <div key={d.id} onClick={()=>setCurrDir(d.id)} style={{flex:1,textAlign:"center",padding:"9px",borderRadius:14,cursor:"pointer",fontSize:12,fontWeight:700,background:currDir===d.id?"linear-gradient(135deg,#14B8A6,#06B6D4)":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:currDir===d.id?"#fff":T.textMuted}}>{d.label}</div>
+                        <div key={d.id} onClick={()=>setCurrDir(d.id)} style={{flex:1,textAlign:"center",padding:"9px",borderRadius:14,cursor:"pointer",fontSize:12,fontWeight:700,background:currDir===d.id?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:currDir===d.id?"#fff":T.textMuted}}>{d.label}</div>
                       ))}
                     </div>
                     <div style={{background:T.bgCard,borderRadius:18,padding:"16px",marginBottom:12,border:`1px solid ${T.border}`}}>
@@ -4852,9 +4853,9 @@ export default function PulseApp() {
                       </div>
                     </div>
                     {result !== null && (
-                      <div style={{background:"linear-gradient(135deg,rgba(20,184,166,0.15),rgba(6,182,212,0.1))",border:"1px solid rgba(20,184,166,0.3)",borderRadius:18,padding:"20px 16px",textAlign:"center"}}>
+                      <div style={{background:T.bgCard,border:`1px solid ${T.border}`,borderRadius:18,padding:"20px 16px",textAlign:"center"}}>
                         <div style={{fontSize:11,color:T.textFaint,marginBottom:4}}>{fromSymbol}{parseFloat(currAmount).toLocaleString()} {fromLabel} =</div>
-                        <div style={{fontSize:40,fontWeight:900,color:"#14B8A6"}}>{toSymbol}{result.toLocaleString("en-IN",{maximumFractionDigits:2})}</div>
+                        <div style={{fontSize:40,fontWeight:900,color:T.text}}>{toSymbol}{result.toLocaleString("en-IN",{maximumFractionDigits:2})}</div>
                         <div style={{fontSize:12,color:T.textMuted,marginTop:4}}>{toLabel}</div>
                       </div>
                     )}
@@ -4863,7 +4864,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,color:T.textFaint,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Quick Convert</div>
                       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                         {(currDir==="usdToInr"?[1,5,10,50,100,500,1000]:[100,500,1000,5000,10000,50000,100000]).map(q => (
-                          <div key={q} onClick={()=>setCurrAmount(String(q))} style={{padding:"5px 12px",borderRadius:20,background:currAmount==String(q)?"#14B8A6":(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:currAmount==String(q)?"#fff":T.textMuted,fontSize:11,fontWeight:700,cursor:"pointer"}}>
+                          <div key={q} onClick={()=>setCurrAmount(String(q))} style={{padding:"5px 12px",borderRadius:20,background:currAmount==String(q)?chipOn:(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:currAmount==String(q)?"#fff":T.textMuted,fontSize:11,fontWeight:700,cursor:"pointer"}}>
                             {fromSymbol}{q.toLocaleString()}
                           </div>
                         ))}
@@ -4884,7 +4885,7 @@ export default function PulseApp() {
                     <div style={{display:"flex",gap:6,marginBottom:14}}>
                       {Object.entries(UNIT_CATS).map(([key,val]) => {
                         const a = unitCategory === key;
-                        return <div key={key} onClick={()=>{setUnitCategory(key);setUnitFromUnit(val.units[0]);setUnitToUnit(val.units[1]);setUnitFrom("");}} style={{flex:1,textAlign:"center",padding:"8px 4px",borderRadius:20,cursor:"pointer",fontSize:12,fontWeight:a?700:500,background:a?"linear-gradient(135deg,#14B8A6,#06B6D4)":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:a?"#fff":T.textMuted}}>{val.label}</div>;
+                        return <div key={key} onClick={()=>{setUnitCategory(key);setUnitFromUnit(val.units[0]);setUnitToUnit(val.units[1]);setUnitFrom("");}} style={{flex:1,textAlign:"center",padding:"8px 4px",borderRadius:20,cursor:"pointer",fontSize:12,fontWeight:a?700:500,background:a?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:a?"#fff":T.textMuted}}>{val.label}</div>;
                       })}
                     </div>
 
@@ -4893,7 +4894,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:8}}>From</div>
                       <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:10}}>
                         {cat.units.map(u => (
-                          <div key={u} onClick={()=>setUnitFromUnit(u)} style={{padding:"5px 12px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:unitFromUnit===u?700:500,background:unitFromUnit===u?"#14B8A6":(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:unitFromUnit===u?"#fff":T.textMuted}}>{u}</div>
+                          <div key={u} onClick={()=>setUnitFromUnit(u)} style={{padding:"5px 12px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:unitFromUnit===u?700:500,background:unitFromUnit===u?chipOn:(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:unitFromUnit===u?"#fff":T.textMuted}}>{u}</div>
                         ))}
                       </div>
                       <input value={unitFrom} onChange={e=>setUnitFrom(e.target.value)} type="number" placeholder="Enter value"
@@ -4903,16 +4904,16 @@ export default function PulseApp() {
                       <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:8}}>To</div>
                       <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:10}}>
                         {cat.units.map(u => (
-                          <div key={u} onClick={()=>setUnitToUnit(u)} style={{padding:"5px 12px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:unitToUnit===u?700:500,background:unitToUnit===u?"#06B6D4":(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:unitToUnit===u?"#fff":T.textMuted}}>{u}</div>
+                          <div key={u} onClick={()=>setUnitToUnit(u)} style={{padding:"5px 12px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:unitToUnit===u?700:500,background:unitToUnit===u?chipOn:(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)"),color:unitToUnit===u?"#fff":T.textMuted}}>{u}</div>
                         ))}
                       </div>
                       {/* Result */}
-                      <div style={{background:T.bgInput,border:`1px solid rgba(20,184,166,0.4)`,borderRadius:12,padding:"12px 14px",fontSize:24,fontWeight:800,color:"#14B8A6",minHeight:50,display:"flex",alignItems:"center"}}>
+                      <div style={{background:T.bgInput,border:`1px solid rgba(20,184,166,0.4)`,borderRadius:12,padding:"12px 14px",fontSize:24,fontWeight:800,color:T.text,minHeight:50,display:"flex",alignItems:"center"}}>
                         {result ? <>{result} <span style={{fontSize:14,fontWeight:600,marginLeft:6,color:"#06B6D4"}}>{unitToUnit}</span></> : <span style={{color:T.textFaint,fontSize:14,fontWeight:400}}>Result will appear here</span>}
                       </div>
                     </div>
                     {/* Swap button */}
-                    <div onClick={()=>{const tmp=unitFromUnit;setUnitFromUnit(unitToUnit);setUnitToUnit(tmp);}} style={{textAlign:"center",padding:"10px",cursor:"pointer",fontSize:13,color:"#14B8A6",fontWeight:700}}>⇅ Swap units</div>
+                    <div onClick={()=>{const tmp=unitFromUnit;setUnitFromUnit(unitToUnit);setUnitToUnit(tmp);}} style={{textAlign:"center",padding:"10px",cursor:"pointer",fontSize:13,color:T.text,fontWeight:700}}>⇅ Swap units</div>
                   </div>
                 );
               })()}
@@ -4940,14 +4941,14 @@ export default function PulseApp() {
                   <div style={{display:"flex",gap:6}}>
                     <div onClick={()=>setSfChangingPin(v=>!v)} style={{background:"rgba(59,130,246,0.15)",borderRadius:14,padding:"9px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:"#3B82F6"}}>🔑</div>
                     <div onClick={sfLock} style={{background:"rgba(239,68,68,0.15)",borderRadius:14,padding:"9px 12px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#EF4444"}}>🔒</div>
-                    <div onClick={()=>{sfResetForm();setSfTab(sfTab);setSfShowAdd(true);}} style={{background:"linear-gradient(135deg,#EF4444,#DC2626)",borderRadius:14,padding:"9px 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>+ Add</div>
+                    <div onClick={()=>{sfResetForm();setSfTab(sfTab);setSfShowAdd(true);}} style={{background:chipOn,borderRadius:999,minHeight:44,padding:"0 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff",display:"flex",alignItems:"center"}}>+ Add</div>
                   </div>
                 ) : <div style={{width:36}}/>}
               </div>
               {sfUnlocked && (
                 <div style={{display:"flex",gap:6,marginBottom:8}}>
                   {[{id:"bank",label:"🏦 Bank Accounts"},{id:"login",label:"🔑 Logins"}].map(t=>(
-                    <div key={t.id} onClick={()=>{setSfTab(t.id);setSfChangingPin(false);setSfNewPin("");setSfPinError("");}} style={{flex:1,padding:"8px 12px",borderRadius:14,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfTab===t.id?"#EF4444":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfTab===t.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.label}</div>
+                    <div key={t.id} onClick={()=>{setSfTab(t.id);setSfChangingPin(false);setSfNewPin("");setSfPinError("");}} style={{flex:1,padding:"8px 12px",borderRadius:14,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfTab===t.id?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfTab===t.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.label}</div>
                   ))}
                 </div>
               )}
@@ -4967,7 +4968,7 @@ export default function PulseApp() {
                 {sfPinError && <div style={{fontSize:11,color:"#EF4444",fontWeight:700,marginBottom:6}}>{sfPinError}</div>}
                 <div style={{display:"flex",gap:8}}>
                   <div onClick={()=>{setSfChangingPin(false);setSfNewPin("");setSfPinError("");}} style={{flex:1,padding:"10px",borderRadius:12,textAlign:"center",cursor:"pointer",fontSize:12,fontWeight:700,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted}}>Cancel</div>
-                  <div onClick={sfChangePin} style={{flex:1,padding:"10px",borderRadius:12,textAlign:"center",cursor:sfNewPin.length>=4?"pointer":"default",fontSize:12,fontWeight:800,background:sfNewPin.length>=4?"#3B82F6":"rgba(59,130,246,0.3)",color:"#fff"}}>Save New PIN</div>
+                  <div onClick={sfChangePin} style={{flex:1,padding:"10px",borderRadius:12,textAlign:"center",cursor:sfNewPin.length>=4?"pointer":"default",fontSize:12,fontWeight:800,background:sfNewPin.length>=4?chipOn:isDark?"rgba(255,255,255,0.08)":"rgba(34,38,74,0.12)",color:"#fff"}}>Save New PIN</div>
                 </div>
               </div>
             )}
@@ -4980,7 +4981,7 @@ export default function PulseApp() {
                 <div style={{fontSize:12,color:T.textFaint,marginBottom:24,textAlign:"center"}}>{sfGetPin()?"Enter your 4+ digit PIN to access your secure vault":"Set a PIN (4+ digits) to protect your passwords & bank details"}</div>
                 <div style={{display:"flex",gap:8,marginBottom:16}}>
                   {[...Array(6)].map((_,i)=>(
-                    <div key={i} style={{width:16,height:16,borderRadius:8,background:sfPinInput.length>i?"#EF4444":(isDark?"rgba(255,255,255,0.15)":"rgba(0,0,0,0.1)"),transition:"all 0.15s"}}/>
+                    <div key={i} style={{width:16,height:16,borderRadius:8,background:sfPinInput.length>i?chipOn:(isDark?"rgba(255,255,255,0.15)":"rgba(0,0,0,0.1)"),transition:"all 0.15s"}}/>
                   ))}
                 </div>
                 <input
@@ -4994,7 +4995,7 @@ export default function PulseApp() {
                   style={{width:180,textAlign:"center",background:T.bgInput,border:`2px solid ${sfPinError?"#EF4444":T.border}`,borderRadius:16,padding:"14px",fontSize:24,fontWeight:800,color:T.text,outline:"none",fontFamily:"inherit",letterSpacing:12,boxSizing:"border-box"}}
                 />
                 {sfPinError && <div style={{color:"#EF4444",fontSize:12,fontWeight:700,marginTop:8}}>{sfPinError}</div>}
-                <div onClick={()=>sfUnlock(sfPinInput)} style={{marginTop:16,background:sfPinInput.length>=4?"linear-gradient(135deg,#EF4444,#DC2626)":"rgba(239,68,68,0.3)",borderRadius:16,padding:"14px 40px",cursor:sfPinInput.length>=4?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>{sfGetPin()?"Unlock":"Create PIN"}</div>
+                <div onClick={()=>sfUnlock(sfPinInput)} style={{marginTop:16,background:sfPinInput.length>=4?chipOn:isDark?"rgba(255,255,255,0.08)":"rgba(34,38,74,0.12)",borderRadius:16,padding:"14px 40px",cursor:sfPinInput.length>=4?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>{sfGetPin()?"Unlock":"Create PIN"}</div>
                 {sfGetPin() && (
                   <div onClick={()=>sfSendOtp()} style={{marginTop:20,fontSize:12,color:T.textFaint,cursor:"pointer",textDecoration:"underline"}}>
                     {sfOtpSending ? "Sending OTP..." : "Forgot PIN?"}
@@ -5024,7 +5025,7 @@ export default function PulseApp() {
                       style={{width:220,textAlign:"center",background:T.bgInput,border:`2px solid ${sfPinError?"#EF4444":T.border}`,borderRadius:16,padding:"14px",fontSize:22,fontWeight:800,color:T.text,outline:"none",fontFamily:"inherit",letterSpacing:8,boxSizing:"border-box"}}
                     />
                     {sfPinError && <div style={{color:"#EF4444",fontSize:12,fontWeight:700,marginTop:8}}>{sfPinError}</div>}
-                    <div onClick={()=>sfOtpInput.length===6&&sfVerifyOtp()} style={{marginTop:16,background:sfOtpInput.length===6?"linear-gradient(135deg,#3B82F6,#2563EB)":"rgba(59,130,246,0.3)",borderRadius:16,padding:"14px 40px",cursor:sfOtpInput.length===6?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>Verify OTP</div>
+                    <div onClick={()=>sfOtpInput.length===6&&sfVerifyOtp()} style={{marginTop:16,background:sfOtpInput.length===6?chipOn:isDark?"rgba(255,255,255,0.08)":"rgba(34,38,74,0.12)",borderRadius:16,padding:"14px 40px",cursor:sfOtpInput.length===6?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>Verify OTP</div>
                     <div style={{display:"flex",gap:20,marginTop:20}}>
                       <div onClick={()=>sfSendOtp()} style={{fontSize:12,color:"#3B82F6",cursor:"pointer",textDecoration:"underline"}}>{sfOtpSending?"Sending...":"Resend OTP"}</div>
                       <div onClick={sfCancelRecovery} style={{fontSize:12,color:T.textFaint,cursor:"pointer",textDecoration:"underline"}}>Cancel</div>
@@ -5046,7 +5047,7 @@ export default function PulseApp() {
                       style={{width:200,textAlign:"center",background:T.bgInput,border:`2px solid ${sfPinError?"#EF4444":T.border}`,borderRadius:16,padding:"14px",fontSize:24,fontWeight:800,color:T.text,outline:"none",fontFamily:"inherit",letterSpacing:10,boxSizing:"border-box"}}
                     />
                     {sfPinError && <div style={{color:"#EF4444",fontSize:12,fontWeight:700,marginTop:8}}>{sfPinError}</div>}
-                    <div onClick={()=>sfResetPin.length>=4&&sfResetPinWithOtp()} style={{marginTop:16,background:sfResetPin.length>=4?"linear-gradient(135deg,#22C55E,#16A34A)":"rgba(34,197,94,0.3)",borderRadius:16,padding:"14px 40px",cursor:sfResetPin.length>=4?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>Set New PIN</div>
+                    <div onClick={()=>sfResetPin.length>=4&&sfResetPinWithOtp()} style={{marginTop:16,background:sfResetPin.length>=4?chipOn:isDark?"rgba(255,255,255,0.08)":"rgba(34,38,74,0.12)",borderRadius:16,padding:"14px 40px",cursor:sfResetPin.length>=4?"pointer":"default",fontSize:15,fontWeight:800,color:"#fff",transition:"all 0.2s"}}>Set New PIN</div>
                     <div onClick={sfCancelRecovery} style={{marginTop:16,fontSize:12,color:T.textFaint,cursor:"pointer",textDecoration:"underline"}}>Cancel</div>
                   </>
                 )}
@@ -5073,7 +5074,7 @@ export default function PulseApp() {
                   );
 
                   return filtered.map((item, idx) => (
-                    <div key={item.id} onClick={()=>setSfViewItem(item)} style={{background:T.bgCard,borderRadius:18,padding:"14px 16px",marginBottom:10,border:`1px solid ${T.border}`,borderLeft:"3px solid #EF4444",animation:`slideUp 0.25s ease ${idx*0.04}s both`,cursor:"pointer"}}>
+                    <div key={item.id} onClick={()=>setSfViewItem(item)} style={{background:T.bgCard,borderRadius:18,padding:"14px 16px",marginBottom:10,border:`1px solid ${T.border}`,borderLeft:`3px solid ${chipOn}`,animation:`slideUp 0.25s ease ${idx*0.04}s both`,cursor:"pointer"}}>
                       {item.type === "bank" ? (
                         <>
                           <div style={{fontSize:15,fontWeight:800,color:T.text,marginBottom:4}}>{item.country==="US"?"🇺🇸":"🇮🇳"} {item.bankName}</div>
@@ -5152,7 +5153,7 @@ export default function PulseApp() {
                   {/* Type toggle */}
                   <div style={{display:"flex",gap:6,marginBottom:14}}>
                     {[{id:"bank",label:"🏦 Bank Account"},{id:"login",label:"🔑 Login"}].map(t=>(
-                      <div key={t.id} onClick={()=>setSfTab(t.id)} style={{flex:1,padding:"8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfTab===t.id?"#EF4444":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfTab===t.id?"#fff":T.textMuted}}>{t.label}</div>
+                      <div key={t.id} onClick={()=>setSfTab(t.id)} style={{flex:1,padding:"8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfTab===t.id?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfTab===t.id?"#fff":T.textMuted}}>{t.label}</div>
                     ))}
                   </div>
 
@@ -5161,7 +5162,7 @@ export default function PulseApp() {
                       {/* Country Toggle */}
                       <div style={{display:"flex",gap:6,marginBottom:14}}>
                         {[{id:"IN",label:"🇮🇳 India"},{id:"US",label:"🇺🇸 USA"}].map(c=>(
-                          <div key={c.id} onClick={()=>{setSfBankCountry(c.id);setSfAccType(c.id==="IN"?"Savings":"Checking");}} style={{flex:1,padding:"9px 8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfBankCountry===c.id?"#F59E0B":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfBankCountry===c.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{c.label}</div>
+                          <div key={c.id} onClick={()=>{setSfBankCountry(c.id);setSfAccType(c.id==="IN"?"Savings":"Checking");}} style={{flex:1,padding:"9px 8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfBankCountry===c.id?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfBankCountry===c.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{c.label}</div>
                         ))}
                       </div>
 
@@ -5187,7 +5188,7 @@ export default function PulseApp() {
                           <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Account Type</div>
                           <div style={{display:"flex",gap:4}}>
                             {(sfBankCountry==="IN"?["Savings","Current"]:["Checking","Savings"]).map(t=>(
-                              <div key={t} onClick={()=>setSfAccType(t)} style={{flex:1,padding:"10px 4px",borderRadius:10,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfAccType===t?"#EF4444":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfAccType===t?"#fff":T.textMuted}}>{t}</div>
+                              <div key={t} onClick={()=>setSfAccType(t)} style={{flex:1,padding:"10px 4px",borderRadius:10,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:sfAccType===t?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:sfAccType===t?"#fff":T.textMuted}}>{t}</div>
                             ))}
                           </div>
                         </div>
@@ -5225,7 +5226,7 @@ export default function PulseApp() {
                   <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Notes (optional)</div>
                   <input value={sfNotes} onChange={e=>setSfNotes(e.target.value)} placeholder="Any additional info..." style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",marginBottom:16,boxSizing:"border-box"}}/>
 
-                  <div onClick={sfSaveItem} style={{background:"linear-gradient(135deg,#EF4444,#DC2626)",borderRadius:16,padding:"16px",textAlign:"center",cursor:"pointer",fontSize:15,fontWeight:800,color:"#fff"}}>
+                  <div onClick={sfSaveItem} style={{background:chipOn,borderRadius:16,padding:"16px",textAlign:"center",cursor:"pointer",fontSize:15,fontWeight:800,color:"#fff"}}>
                     🔒 {sfEditId?"Update":"Save"} Securely
                   </div>
                 </div>
@@ -5244,10 +5245,10 @@ export default function PulseApp() {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.text} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               </div>
               <div style={{flex:1}}>
-                <h1 style={{fontSize:24,fontWeight:900,color:T.text,margin:0,letterSpacing:"-0.02em"}}>Period Calendar</h1>
+                <h1 style={{fontSize:24,fontWeight:900,color:T.text,margin:0,letterSpacing:"-0.02em",fontFamily:"Georgia,serif"}}>Period Calendar</h1>
                 <div style={{fontSize:10,color:T.textFaint,fontWeight:600,letterSpacing:"0.06em",textTransform:"uppercase"}}>Cycle Tracker</div>
               </div>
-              <div onClick={()=>{setPcShowLog(true);setPcLogDate(new Date().toISOString().slice(0,10));}} style={{padding:"8px 14px",borderRadius:12,background:"linear-gradient(135deg,#EC4899,#DB2777)",color:"#fff",fontSize:12,fontWeight:800,cursor:"pointer"}}>+ Log</div>
+              <div onClick={()=>{setPcShowLog(true);setPcLogDate(new Date().toISOString().slice(0,10));}} style={{minHeight:44,padding:"0 16px",borderRadius:999,background:chipOn,color:"#fff",fontSize:12,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center"}}>+ Log</div>
             </div>
 
             <div style={{flex:1,overflowY:"auto",padding:"0 16px 20px",WebkitOverflowScrolling:"touch"}}>
@@ -5255,9 +5256,9 @@ export default function PulseApp() {
               {/* Member filter (if family members exist) */}
               {fwMembers.length > 1 && (
                 <div style={{display:"flex",gap:6,marginBottom:14,overflowX:"auto",WebkitOverflowScrolling:"touch",paddingBottom:4}}>
-                  <div onClick={()=>setPcSelectedMember("me")} style={{padding:"6px 14px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:pcSelectedMember==="me"?"linear-gradient(135deg,#EC4899,#DB2777)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSelectedMember==="me"?"#fff":T.text}}>Me</div>
+                  <div onClick={()=>setPcSelectedMember("me")} style={{padding:"0 14px",minHeight:44,borderRadius:999,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:pcSelectedMember==="me"?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSelectedMember==="me"?"#fff":T.text}}>Me</div>
                   {fwMembers.filter(m=>m.email!==fwUser?.email).map(m=>(
-                    <div key={m.email} onClick={()=>setPcSelectedMember(m.email)} style={{padding:"6px 14px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:pcSelectedMember===m.email?"linear-gradient(135deg,#EC4899,#DB2777)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSelectedMember===m.email?"#fff":T.text}}>{m.name?.split(" ")[0]}</div>
+                    <div key={m.email} onClick={()=>setPcSelectedMember(m.email)} style={{padding:"0 14px",minHeight:44,borderRadius:999,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",background:pcSelectedMember===m.email?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSelectedMember===m.email?"#fff":T.text}}>{m.name?.split(" ")[0]}</div>
                   ))}
                 </div>
               )}
@@ -5552,7 +5553,7 @@ export default function PulseApp() {
                     <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Log Type</div>
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {[{id:"period",label:"🩸 Period",color:"#EC4899"},{id:"missed",label:"⚠️ Missed",color:"#F59E0B"},{id:"discharge_only",label:"💧 Discharge",color:"#8B5CF6"},{id:"pregnancy_test",label:"🧪 Preg. Test",color:"#22C55E"}].map(t=>(
-                        <div key={t.id} onClick={()=>{setPcLogType(t.id);if(t.id==="pregnancy_test"){setPcTestResult("");const mp=pcPeriods.filter(p=>p.member===pcSelectedMember&&p.type==="period").sort((a,b)=>new Date(a.date)-new Date(b.date));const beforeTest=mp.filter(p=>p.date<=pcLogDate);setPcLmpDate(beforeTest.length>0?beforeTest[beforeTest.length-1].date:(mp.length>0?mp[mp.length-1].date:""));}}} style={{flex:1,padding:"8px 4px",borderRadius:12,fontSize:10,fontWeight:700,cursor:"pointer",textAlign:"center",minWidth:72,background:pcLogType===t.id?t.color:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcLogType===t.id?"#fff":T.text,transition:"all 0.15s"}}>{t.label}</div>
+                        <div key={t.id} onClick={()=>{setPcLogType(t.id);if(t.id==="pregnancy_test"){setPcTestResult("");const mp=pcPeriods.filter(p=>p.member===pcSelectedMember&&p.type==="period").sort((a,b)=>new Date(a.date)-new Date(b.date));const beforeTest=mp.filter(p=>p.date<=pcLogDate);setPcLmpDate(beforeTest.length>0?beforeTest[beforeTest.length-1].date:(mp.length>0?mp[mp.length-1].date:""));}}} style={{flex:1,padding:"8px 4px",borderRadius:12,fontSize:10,fontWeight:700,cursor:"pointer",textAlign:"center",minWidth:72,background:pcLogType===t.id?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcLogType===t.id?"#fff":T.text,transition:"all 0.15s"}}>{t.label}</div>
                       ))}
                     </div>
                   </div>
@@ -5569,7 +5570,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Flow Level</div>
                       <div style={{display:"flex",gap:6}}>
                         {PC_FLOW.map(f=>(
-                          <div key={f.id} onClick={()=>setPcFlow(pcFlow===f.id?"":f.id)} style={{flex:1,padding:"8px 6px",borderRadius:12,fontSize:11,fontWeight:700,cursor:"pointer",textAlign:"center",background:pcFlow===f.id?"linear-gradient(135deg,#EC4899,#DB2777)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcFlow===f.id?"#fff":T.text,transition:"all 0.15s"}}>{f.emoji}<br/>{f.label}</div>
+                          <div key={f.id} onClick={()=>setPcFlow(pcFlow===f.id?"":f.id)} style={{flex:1,padding:"8px 6px",borderRadius:12,fontSize:11,fontWeight:700,cursor:"pointer",textAlign:"center",background:pcFlow===f.id?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcFlow===f.id?"#fff":T.text,transition:"all 0.15s"}}>{f.emoji}<br/>{f.label}</div>
                         ))}
                       </div>
                     </div>
@@ -5580,7 +5581,7 @@ export default function PulseApp() {
                     <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Discharge</div>
                     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                       {PC_DISCHARGE.map(d=>(
-                        <div key={d.id} onClick={()=>setPcDischarge(pcDischarge===d.id?"":d.id)} style={{padding:"6px 12px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:4,background:pcDischarge===d.id?"linear-gradient(135deg,#8B5CF6,#7C3AED)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcDischarge===d.id?"#fff":T.text,transition:"all 0.15s"}}>{d.emoji} {d.label}</div>
+                        <div key={d.id} onClick={()=>setPcDischarge(pcDischarge===d.id?"":d.id)} style={{padding:"6px 12px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:4,background:pcDischarge===d.id?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcDischarge===d.id?"#fff":T.text,transition:"all 0.15s"}}>{d.emoji} {d.label}</div>
                       ))}
                     </div>
                   </div>
@@ -5591,7 +5592,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Symptoms</div>
                       <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                         {PC_SYMPTOMS.map(s=>(
-                          <div key={s} onClick={()=>setPcSymptoms(prev=>prev.includes(s)?prev.filter(x=>x!==s):[...prev,s])} style={{padding:"6px 12px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",background:pcSymptoms.includes(s)?"linear-gradient(135deg,#EC4899,#DB2777)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSymptoms.includes(s)?"#fff":T.text,transition:"all 0.15s"}}>{s}</div>
+                          <div key={s} onClick={()=>setPcSymptoms(prev=>prev.includes(s)?prev.filter(x=>x!==s):[...prev,s])} style={{padding:"6px 12px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",background:pcSymptoms.includes(s)?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcSymptoms.includes(s)?"#fff":T.text,transition:"all 0.15s"}}>{s}</div>
                         ))}
                       </div>
                     </div>
@@ -5602,7 +5603,7 @@ export default function PulseApp() {
                     <div style={{fontSize:10,fontWeight:700,color:T.textFaint,textTransform:"uppercase",marginBottom:6}}>Mood</div>
                     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                       {PC_MOODS.map(m=>(
-                        <div key={m.label} onClick={()=>setPcMood(pcMood===m.label?"":m.label)} style={{padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:4,background:pcMood===m.label?"linear-gradient(135deg,#EC4899,#DB2777)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcMood===m.label?"#fff":T.text}}>{m.emoji} {m.label}</div>
+                        <div key={m.label} onClick={()=>setPcMood(pcMood===m.label?"":m.label)} style={{padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:4,background:pcMood===m.label?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:pcMood===m.label?"#fff":T.text}}>{m.emoji} {m.label}</div>
                       ))}
                     </div>
                   </div>
@@ -5691,7 +5692,7 @@ export default function PulseApp() {
           const today = new Date().toISOString().split("T")[0];
           const inputStyle = {width:"100%",padding:"12px 14px",borderRadius:12,border:`1.5px solid ${T.border}`,background:T.bgCard,color:T.text,fontSize:14,outline:"none",boxSizing:"border-box"};
           const labelStyle = {fontSize:11,fontWeight:700,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6,display:"block"};
-          const btnPrimary = {padding:"14px",borderRadius:14,background:"linear-gradient(135deg,#16A34A,#15803D)",color:"#fff",fontWeight:800,fontSize:15,border:"none",cursor:"pointer",width:"100%"};
+          const btnPrimary = {padding:"14px",borderRadius:14,background:chipOn,color:"#fff",fontWeight:800,fontSize:15,border:"none",cursor:"pointer",width:"100%"};
           const pendingLent = moneyLent.filter(r=>r.status==="pending");
           const returnedLent = moneyLent.filter(r=>r.status==="returned");
           const totalPendingINR = pendingLent.filter(r=>r.currency==="INR").reduce((s,r)=>s+r.amount,0);
@@ -5713,12 +5714,12 @@ export default function PulseApp() {
 
             {/* Summary Cards */}
             <div style={{padding:"0 16px 16px",display:"flex",gap:10}}>
-              <div style={{flex:1,background:overdueReminders.length>0?"linear-gradient(135deg,#EF4444,#DC2626)":"linear-gradient(135deg,#16A34A,#15803D)",borderRadius:16,padding:"14px",color:"#fff"}}>
+              <div style={{flex:1,background:overdueReminders.length>0?"#be123c":chipOn,borderRadius:16,padding:"14px",color:"#fff"}}>
                 <div style={{fontSize:10,fontWeight:700,opacity:0.85,textTransform:"uppercase",letterSpacing:"0.06em"}}>Due Reminders</div>
                 <div style={{fontSize:26,fontWeight:900,marginTop:4}}>{payReminders.filter(r=>!r.paid).length}</div>
                 {overdueReminders.length>0 && <div style={{fontSize:10,opacity:0.9,marginTop:2}}>{overdueReminders.length} overdue</div>}
               </div>
-              <div style={{flex:1,background:"linear-gradient(135deg,#F59E0B,#D97706)",borderRadius:16,padding:"14px",color:"#fff"}}>
+              <div style={{flex:1,background:chipOn,borderRadius:16,padding:"14px",color:"#fff"}}>
                 <div style={{fontSize:10,fontWeight:700,opacity:0.85,textTransform:"uppercase",letterSpacing:"0.06em"}}>Pending Lent</div>
                 {totalPendingINR>0 && <div style={{fontSize:18,fontWeight:900,marginTop:4}}>{fmt(totalPendingINR,"INR")}</div>}
                 {totalPendingUSD>0 && <div style={{fontSize:18,fontWeight:900,marginTop:totalPendingINR>0?2:4}}>{fmt(totalPendingUSD,"USD")}</div>}
@@ -5729,7 +5730,7 @@ export default function PulseApp() {
             {/* Sub-tabs */}
             <div style={{padding:"0 16px 14px",display:"flex",gap:8}}>
               {[{k:"reminders",label:"💳 Payment Reminders"},{k:"lent",label:"🤝 Money Lent"}].map(t=>(
-                <div key={t.k} onClick={()=>setFinTab(t.k)} style={{flex:1,padding:"10px 0",borderRadius:12,textAlign:"center",fontWeight:700,fontSize:13,cursor:"pointer",background:finTab===t.k?"linear-gradient(135deg,#16A34A,#15803D)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:finTab===t.k?"#fff":T.text,border:finTab===t.k?"none":`1px solid ${T.border}`}}>{t.label}</div>
+                <div key={t.k} onClick={()=>setFinTab(t.k)} style={{flex:1,padding:"10px 0",borderRadius:12,textAlign:"center",fontWeight:700,fontSize:13,cursor:"pointer",background:finTab===t.k?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:finTab===t.k?"#fff":T.text,border:finTab===t.k?"none":`1px solid ${T.border}`}}>{t.label}</div>
               ))}
             </div>
 
@@ -5740,7 +5741,7 @@ export default function PulseApp() {
               <div>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
                   <div style={{fontSize:13,fontWeight:700,color:T.textFaint}}>{payReminders.length} reminder{payReminders.length!==1?"s":""}</div>
-                  <div onClick={()=>{setPrEditId(null);setPrName("");setPrAmount("");setPrCurrency("USD");setPrDueDate("");setPrRecurrence("Monthly");setPrCategory("Bill");setPrNotes("");setPrShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:"linear-gradient(135deg,#16A34A,#15803D)",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
+                  <div onClick={()=>{setPrEditId(null);setPrName("");setPrAmount("");setPrCurrency("USD");setPrDueDate("");setPrRecurrence("Monthly");setPrCategory("Bill");setPrNotes("");setPrShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:chipOn,color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add
                   </div>
                 </div>
@@ -5761,12 +5762,12 @@ export default function PulseApp() {
                     <div style={{marginBottom:12}}><label style={labelStyle}>Due Date *</label><input type="date" value={prDueDate} onChange={e=>setPrDueDate(e.target.value)} style={inputStyle}/></div>
                     <div style={{marginBottom:12}}><label style={labelStyle}>Recurrence</label>
                       <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                        {["One-time","Weekly","Monthly","Quarterly","Yearly"].map(r=>(<div key={r} onClick={()=>setPrRecurrence(r)} style={{padding:"8px 12px",borderRadius:10,fontWeight:700,fontSize:12,cursor:"pointer",background:prRecurrence===r?"linear-gradient(135deg,#6366F1,#4F46E5)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:prRecurrence===r?"#fff":T.text,border:prRecurrence===r?"none":`1px solid ${T.border}`}}>{r}</div>))}
+                        {["One-time","Weekly","Monthly","Quarterly","Yearly"].map(r=>(<div key={r} onClick={()=>setPrRecurrence(r)} style={{padding:"8px 12px",borderRadius:10,fontWeight:700,fontSize:12,cursor:"pointer",background:prRecurrence===r?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:prRecurrence===r?"#fff":T.text,border:prRecurrence===r?"none":`1px solid ${T.border}`}}>{r}</div>))}
                       </div>
                     </div>
                     <div style={{marginBottom:12}}><label style={labelStyle}>Category</label>
                       <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                        {["Bill","Subscription","Rent","Insurance","Loan","Credit Card","Other"].map(c=>(<div key={c} onClick={()=>setPrCategory(c)} style={{padding:"8px 12px",borderRadius:10,fontWeight:700,fontSize:12,cursor:"pointer",background:prCategory===c?"linear-gradient(135deg,#F59E0B,#D97706)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:prCategory===c?"#fff":T.text,border:prCategory===c?"none":`1px solid ${T.border}`}}>{c}</div>))}
+                        {["Bill","Subscription","Rent","Insurance","Loan","Credit Card","Other"].map(c=>(<div key={c} onClick={()=>setPrCategory(c)} style={{padding:"8px 12px",borderRadius:10,fontWeight:700,fontSize:12,cursor:"pointer",background:prCategory===c?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:prCategory===c?"#fff":T.text,border:prCategory===c?"none":`1px solid ${T.border}`}}>{c}</div>))}
                       </div>
                     </div>
                     {prCategory === "Credit Card" && (
@@ -5850,7 +5851,7 @@ export default function PulseApp() {
               <div>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
                   <div style={{fontSize:13,fontWeight:700,color:T.textFaint}}>{moneyLent.length} record{moneyLent.length!==1?"s":""}</div>
-                  <div onClick={()=>{setMlEditId(null);setMlFriend("");setMlAmount("");setMlCurrency("USD");setMlDate(today);setMlNote("");setMlStatus("pending");setMlShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:"linear-gradient(135deg,#F59E0B,#D97706)",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
+                  <div onClick={()=>{setMlEditId(null);setMlFriend("");setMlAmount("");setMlCurrency("USD");setMlDate(today);setMlNote("");setMlStatus("pending");setMlShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:chipOn,color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add
                   </div>
                 </div>
@@ -5871,13 +5872,13 @@ export default function PulseApp() {
                     <div style={{marginBottom:12}}><label style={labelStyle}>Date Lent *</label><input type="date" value={mlDate} onChange={e=>setMlDate(e.target.value)} style={inputStyle}/></div>
                     <div style={{marginBottom:12}}><label style={labelStyle}>Status</label>
                       <div style={{display:"flex",gap:8}}>
-                        {[{v:"pending",l:"⏳ Pending"},{v:"returned",l:"✅ Returned"}].map(s=>(<div key={s.v} onClick={()=>setMlStatus(s.v)} style={{flex:1,padding:"10px 0",borderRadius:10,textAlign:"center",fontWeight:700,fontSize:13,cursor:"pointer",background:mlStatus===s.v?(s.v==="returned"?"#16A34A":"#F59E0B"):(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:mlStatus===s.v?"#fff":T.text,border:mlStatus===s.v?"none":`1px solid ${T.border}`}}>{s.l}</div>))}
+                        {[{v:"pending",l:"⏳ Pending"},{v:"returned",l:"✅ Returned"}].map(s=>(<div key={s.v} onClick={()=>setMlStatus(s.v)} style={{flex:1,padding:"10px 0",borderRadius:10,textAlign:"center",fontWeight:700,fontSize:13,cursor:"pointer",background:mlStatus===s.v?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:mlStatus===s.v?"#fff":T.text,border:mlStatus===s.v?"none":`1px solid ${T.border}`}}>{s.l}</div>))}
                       </div>
                     </div>
                     <div style={{marginBottom:16}}><label style={labelStyle}>Note (optional)</label><input value={mlNote} onChange={e=>setMlNote(e.target.value)} placeholder="What was it for?" style={inputStyle}/></div>
                     <div style={{display:"flex",gap:10}}>
                       <div onClick={()=>setMlShowAdd(false)} style={{flex:1,padding:"13px",borderRadius:12,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.text,fontWeight:700,fontSize:14,textAlign:"center",cursor:"pointer",border:`1px solid ${T.border}`}}>Cancel</div>
-                      <div onClick={mlSubmit} style={{flex:2,padding:"13px",borderRadius:12,background:"linear-gradient(135deg,#F59E0B,#D97706)",color:"#fff",fontWeight:800,fontSize:14,textAlign:"center",cursor:"pointer"}}>Save Record</div>
+                      <div onClick={mlSubmit} style={{flex:2,padding:"13px",borderRadius:12,background:chipOn,color:"#fff",fontWeight:800,fontSize:14,textAlign:"center",cursor:"pointer"}}>Save Record</div>
                     </div>
                   </div>
                 )}
@@ -5943,7 +5944,7 @@ export default function PulseApp() {
           <ScreenHero title="Settings" subtitle={"Personal preferences"} image={HEROES.settings} isDark={isDark} onBack={goHome} />
             {/* Header */}
             <header style={{padding:"calc(16px + env(safe-area-inset-top)) 20px 12px",flexShrink:0}}>
-              <h1 style={{fontSize:28,fontWeight:700,color:T.text,letterSpacing:"-0.03em",margin:0}}>Settings</h1>
+              <h1 style={{fontSize:28,fontWeight:700,color:T.text,letterSpacing:"-0.03em",margin:0,fontFamily:"Georgia,serif"}}>Settings</h1>
               <p style={{fontSize:13,color:T.textMuted,margin:"6px 0 0"}}>Personal preferences</p>
             </header>
 
@@ -5978,7 +5979,7 @@ export default function PulseApp() {
                 <>
                 {/* Profile Card */}
                 <div style={{background:isDark?"rgba(34,197,94,0.08)":"#fff",border:`1px solid ${isDark?"rgba(34,197,94,0.2)":"rgba(34,197,94,0.2)"}`,borderRadius:18,padding:"16px",marginBottom:4,display:"flex",alignItems:"center",gap:14,boxShadow:isDark?"none":"0 1px 4px rgba(0,0,0,0.04)"}}>
-                  {fwUser.photo ? <img src={fwUser.photo} style={{width:48,height:48,borderRadius:24,border:"2px solid rgba(34,197,94,0.3)"}} alt=""/> : <div style={{width:48,height:48,borderRadius:24,background:"linear-gradient(135deg,#22C55E,#10B981)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:800,color:"#fff"}}>{fwUser.name?.[0]}</div>}
+                  {fwUser.photo ? <img src={fwUser.photo} style={{width:48,height:48,borderRadius:24,border:"2px solid rgba(34,197,94,0.3)"}} alt=""/> : <div style={{width:48,height:48,borderRadius:24,background:chipOn,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:800,color:"#fff"}}>{fwUser.name?.[0]}</div>}
                   <div style={{flex:1}}>
                     <div style={{fontSize:16,fontWeight:800,color:T.text}}>{fwUser.name}</div>
                     <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{fwRole === "head" ? "FAMILY HEAD" : "MEMBER"} · {fwMembers.length} member{fwMembers.length !== 1 ? "s" : ""}</div>
@@ -5995,7 +5996,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.05em",fontWeight:600,marginBottom:4}}>Display Name</div>
                       <div style={{display:"flex",gap:6}}>
                         <input value={editName} onChange={e=>setEditName(e.target.value)} style={{flex:1,padding:"10px 12px",borderRadius:10,border:`1px solid ${T.border}`,background:T.bgInput,color:T.text,fontSize:13,fontWeight:600,outline:"none",fontFamily:"inherit",boxSizing:"border-box"}}/>
-                        <div onClick={()=>{if(editName.trim()){saveProfile("name",editName.trim());}}} style={{padding:"10px 14px",borderRadius:10,cursor:"pointer",fontSize:11,fontWeight:700,background:"rgba(34,197,94,0.15)",color:"#22C55E"}}>Save</div>
+                        <div onClick={()=>{if(editName.trim()){saveProfile("name",editName.trim());}}} style={{padding:"10px 14px",minHeight:44,borderRadius:10,cursor:"pointer",fontSize:11,fontWeight:700,background:chipOn,color:"#fff",display:"flex",alignItems:"center"}}>Save</div>
                       </div>
                     </div>
 
@@ -6008,7 +6009,7 @@ export default function PulseApp() {
                       <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.05em",fontWeight:600,marginBottom:6}}>Gender</div>
                       {me?.gender ? (
                         <div style={{display:"flex",alignItems:"center",gap:8}}>
-                          <div style={{padding:"10px 16px",borderRadius:12,fontSize:13,fontWeight:700,background:"rgba(34,197,94,0.15)",border:"1px solid #22C55E",color:"#22C55E"}}>{me.gender==="male"?"👨 Male":"👩 Female"}</div>
+                          <div style={{padding:"10px 16px",minHeight:44,borderRadius:12,fontSize:13,fontWeight:700,background:chipOn,border:`1px solid ${chipOn}`,color:"#fff",display:"flex",alignItems:"center"}}>{me.gender==="male"?"👨 Male":"👩 Female"}</div>
                           <div onClick={()=>saveProfile("gender","")} style={{fontSize:11,color:T.textFaint,cursor:"pointer",textDecoration:"underline"}}>Change</div>
                         </div>
                       ) : (
@@ -6024,7 +6025,7 @@ export default function PulseApp() {
                         <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.05em",fontWeight:600,marginBottom:6}}>Relation</div>
                         <div style={{display:"flex",gap:6}}>
                           {[{id:"spouse",label:"Spouse"},{id:"child",label:"Child"}].map(r=>(
-                            <div key={r.id} onClick={()=>saveProfile("relation", r.id)} style={{flex:1,padding:"10px 8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:inferRelation(me)===r.id?"rgba(168,85,247,0.15)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)"),border:`1px solid ${inferRelation(me)===r.id?"#A855F7":T.border}`,color:inferRelation(me)===r.id?"#A855F7":T.textMuted}}>{r.label}</div>
+                            <div key={r.id} onClick={()=>saveProfile("relation", r.id)} style={{flex:1,padding:"10px 8px",borderRadius:12,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",background:inferRelation(me)===r.id?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)"),border:`1px solid ${inferRelation(me)===r.id?chipOn:T.border}`,color:inferRelation(me)===r.id?"#fff":T.textMuted}}>{r.label}</div>
                           ))}
                         </div>
                       </div>
@@ -6148,7 +6149,7 @@ export default function PulseApp() {
                 </div>
                 <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
                   {["1 Hour","3 Hours","6 Hours","12 Hours","1 Day","2 Days"].map(opt => (
-                    <div key={opt} onClick={() => { setReminderWindow(opt); localStorage.setItem("pulse_reminder_window", opt); saveSettingsToDrive({ reminderWindow: opt }); }} style={{flex:"1 1 calc(33.33% - 6px)",minWidth:80,textAlign:"center",padding:"10px 0",borderRadius:12,cursor:"pointer",fontWeight:700,fontSize:13,transition:"all 0.2s",background:reminderWindow===opt?"linear-gradient(135deg,#3B82F6,#2563EB)":(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:reminderWindow===opt?"#fff":T.text,border:reminderWindow===opt?"none":`1px solid ${T.border}`,boxShadow:reminderWindow===opt?"0 2px 8px rgba(59,130,246,0.3)":"none"}}>
+                    <div key={opt} onClick={() => { setReminderWindow(opt); localStorage.setItem("pulse_reminder_window", opt); saveSettingsToDrive({ reminderWindow: opt }); }} style={{flex:"1 1 calc(33.33% - 6px)",minWidth:80,textAlign:"center",padding:"10px 0",borderRadius:12,cursor:"pointer",fontWeight:700,fontSize:13,transition:"all 0.2s",background:reminderWindow===opt?chipOn:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:reminderWindow===opt?"#fff":T.text,border:reminderWindow===opt?"none":`1px solid ${T.border}`,boxShadow:reminderWindow===opt?"0 2px 8px rgba(59,130,246,0.3)":"none"}}>
                       {opt}
                     </div>
                   ))}
@@ -6198,19 +6199,19 @@ export default function PulseApp() {
                 {fwUser && <div style={{fontSize:10,color:T.textFaint}}>{fwRole === "head" ? "You are the Family Head" : "You are a Family Member"} · {fwMembers.length} member{fwMembers.length !== 1 ? "s" : ""}</div>}
               </div>
               {fwUser && fwRole === "head" && (
-                <div onClick={()=>setFwShowInvite(true)} style={{background:"linear-gradient(135deg,#22C55E,#10B981)",borderRadius:12,padding:"8px 14px",fontSize:12,fontWeight:800,color:"#fff",cursor:"pointer"}}>+ Invite</div>
+                <div onClick={()=>setFwShowInvite(true)} style={{background:chipOn,borderRadius:12,padding:"8px 14px",fontSize:12,fontWeight:800,color:"#fff",cursor:"pointer"}}>+ Invite</div>
               )}
             </div>
 
             {/* Not signed in — show sign-in prompt */}
             {!fwUser && (
               <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"40px 24px",textAlign:"center"}}>
-                <div style={{width:80,height:80,borderRadius:40,background:isDark?"rgba(34,197,94,0.1)":"rgba(34,197,94,0.08)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,marginBottom:20}}>👨‍👩‍👧‍👦</div>
+                <div style={{width:80,height:80,borderRadius:40,background:isDark?"rgba(158,182,255,0.12)":"rgba(34,38,74,0.06)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,marginBottom:20}}>👨‍👩‍👧‍👦</div>
                 <h3 style={{fontSize:18,fontWeight:800,color:T.text,marginBottom:8}}>Family Workspace</h3>
                 <p style={{fontSize:13,color:T.textMuted,lineHeight:1.6,marginBottom:24,maxWidth:280}}>
                   Sign in with Google to create a shared workspace. Sync your Grocery list, To-Do tasks, and Doctor appointments across all family members.
                 </p>
-                <div onClick={fwGoogleLogin} style={{background:"linear-gradient(135deg,#22C55E,#10B981)",borderRadius:14,padding:"14px 32px",cursor:"pointer",display:"flex",alignItems:"center",gap:10,boxShadow:"0 4px 12px rgba(34,197,94,0.3)"}}>
+                <div onClick={fwGoogleLogin} style={{background:chipOn,borderRadius:14,padding:"14px 32px",cursor:"pointer",display:"flex",alignItems:"center",gap:10,boxShadow:home.shadow}}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A10.96 10.96 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
                   <span style={{fontSize:14,fontWeight:800,color:"#fff"}}>Sign in with Google</span>
                 </div>
@@ -6222,7 +6223,7 @@ export default function PulseApp() {
             {fwUser && <div style={{flex:1,overflowY:"auto",padding:"16px 20px"}}>
               {/* Workspace info card */}
               {fwWorkspace && (
-                <div style={{background:isDark?"rgba(34,197,94,0.08)":"rgba(34,197,94,0.06)",border:`1px solid rgba(34,197,94,0.2)`,borderRadius:14,padding:"14px",marginBottom:16}}>
+                <div style={{background:isDark?"rgba(158,182,255,0.12)":"rgba(34,38,74,0.06)",border:`1px solid ${T.border}`,borderRadius:14,padding:"14px",marginBottom:16}}>
                   <div style={{fontSize:11,fontWeight:800,color:"#22C55E",marginBottom:8}}>📍 Google Drive Workspace</div>
                   <div style={{display:"flex",flexDirection:"column",gap:5}}>
                     {[{label:"Grocery",key:"grocery"},{label:"To-Do",key:"todos"},{label:"Appointments",key:"appointments"},{label:"Members",key:"members"}].map(f=>(
@@ -6291,7 +6292,7 @@ export default function PulseApp() {
                     <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Gender</div>
                     <div style={{display:"flex",gap:6,marginBottom:10}}>
                       {[{id:"male",label:"Male",emoji:"👨"},{id:"female",label:"Female",emoji:"👩"},{id:"boy",label:"Boy",emoji:"👦"},{id:"girl",label:"Girl",emoji:"👧"}].map(g=>(
-                        <div key={g.id} onClick={()=>setFwInviteGender(g.id)} style={{flex:1,padding:"8px 4px",borderRadius:10,fontSize:11,fontWeight:600,cursor:"pointer",textAlign:"center",background:fwInviteGender===g.id?"rgba(34,197,94,0.2)":isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)",border:`1px solid ${fwInviteGender===g.id?"#22C55E":T.border}`,color:fwInviteGender===g.id?"#22C55E":T.textMuted,transition:"all 0.15s"}}>{g.emoji} {g.label}</div>
+                        <div key={g.id} onClick={()=>setFwInviteGender(g.id)} style={{flex:1,padding:"8px 4px",borderRadius:10,fontSize:11,fontWeight:600,cursor:"pointer",textAlign:"center",background:fwInviteGender===g.id?chipOn:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)",border:`1px solid ${fwInviteGender===g.id?chipOn:T.border}`,color:fwInviteGender===g.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{g.emoji} {g.label}</div>
                       ))}
                     </div>
                     <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Relation</div>
@@ -6303,7 +6304,7 @@ export default function PulseApp() {
                     {fwInviteError && <div style={{fontSize:11,color:"#FF3B5C",marginBottom:10}}>{fwInviteError}</div>}
                     <div style={{display:"flex",gap:10}}>
                       <div onClick={()=>{setFwShowInvite(false);setFwInviteEmail("");setFwInviteName("");setFwInviteGender("");setFwInviteRelation("");setFwInviteError("");}} style={{flex:1,background:T.bgInput,borderRadius:12,padding:"12px",textAlign:"center",cursor:"pointer",fontSize:13,fontWeight:700,color:T.textMuted}}>Cancel</div>
-                      <div onClick={fwInviteMember} style={{flex:1,background:fwInviteEmail.includes("@")?"linear-gradient(135deg,#22C55E,#10B981)":"rgba(34,197,94,0.3)",borderRadius:12,padding:"12px",textAlign:"center",cursor:fwInviteStatus==="sending"?"wait":"pointer",fontSize:13,fontWeight:800,color:"#fff"}}>{fwInviteStatus==="sending"?"Sending invite…":"Add & Invite"}</div>
+                      <div onClick={fwInviteMember} style={{flex:1,background:fwInviteEmail.includes("@")?chipOn:isDark?"rgba(255,255,255,0.08)":"rgba(34,38,74,0.12)",borderRadius:12,padding:"12px",textAlign:"center",cursor:fwInviteStatus==="sending"?"wait":"pointer",fontSize:13,fontWeight:800,color:"#fff"}}>{fwInviteStatus==="sending"?"Sending invite…":"Add & Invite"}</div>
                     </div>
                     {fwInviteStatus==="sent" && <div style={{textAlign:"center",marginTop:10,fontSize:12,fontWeight:700,color:"#22C55E"}}>✅ Member added & invite email sent!</div>}
                     {fwInviteStatus==="error" && <div style={{textAlign:"center",marginTop:10,fontSize:12,fontWeight:700,color:"#FF3B5C"}}>⚠️ Failed to add member — try again</div>}
