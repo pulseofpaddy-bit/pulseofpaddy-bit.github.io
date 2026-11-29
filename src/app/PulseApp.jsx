@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
 import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
+import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
@@ -1160,7 +1161,8 @@ export default function PulseApp() {
   const [apptItems, setApptItems]       = useState(() => { try { return JSON.parse(localStorage.getItem("pulse_appointments") || "[]"); } catch { return []; } });
   const [apptLoading, setApptLoading]   = useState(false);
   const [showApptForm, setShowApptForm] = useState(false);
-  const [apptForm, setApptForm]         = useState({ doctor:"", doctorName:"", address:"", member:"", date:"", time:"", notes:"" });
+  const blankVisit = () => ({ doctor: DOCTOR_TYPES[0], doctorName: "", address: "", member: familyMembers[0] || "", date: "", time: "", notes: "", phone: "", followUp: "" });
+  const [apptForm, setApptForm]         = useState({ doctor:"", doctorName:"", address:"", member:"", date:"", time:"", notes:"", phone:"", followUp:"" });
   const [apptEditId, setApptEditId]     = useState(null); // null = new, string = editing existing
   const [apptFilterMember, setApptFilterMember] = useState("All");
   // familyMembers: logged-in user + workspace members (deduplicated)
@@ -4499,180 +4501,31 @@ export default function PulseApp() {
           </>
         )}
 
-        {/* ─── DOCTOR APPOINTMENTS SCREEN ────────────────────────────────────────*/}
         {mainTab === "doctor" && (
-          <>
-            <ScreenHero title="Doctors" subtitle={"Visits and reminders"} image={HEROES.doctor} isDark={isDark} onBack={goHome} />
-            <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
-                <div>
-                  <h2 style={{fontSize:22,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",letterSpacing:"-0.02em",margin:0}}>🩺 Appointments</h2>
-                  <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>
-                    {apptItems.filter(a=>!a.done).length} upcoming · {apptItems.filter(a=>a.done).length} past
-                  </div>
-                </div>
-                <div style={{display:"flex",gap:6}}>
-                  <button type="button" onClick={apptSyncing?undefined:syncGmailAppointments} style={{minHeight:44,background:apptSyncing?"rgba(34,38,74,0.15)":"#22264a",border:"none",borderRadius:14,padding:"9px 12px",cursor:apptSyncing?"wait":"pointer",fontSize:12,fontWeight:700,color:"#fff"}}>
-                    {apptSyncing ? "Syncing…" : "Sync from email"}
-                  </button>
-                  <div onClick={()=>{setApptForm({doctor:DOCTOR_TYPES[0],doctorName:"",address:"",member:familyMembers[0]||"",date:"",time:"",notes:""});setShowApptForm(true);}} style={{background:"linear-gradient(135deg,#00BEFF,#0080CC)",borderRadius:14,padding:"9px 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>
-                    + Add
-                  </div>
-                </div>
-              </div>
-
-              {/* Family member filter + Add Member */}
-              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:4,alignItems:"center"}}>
-                {["All", ...familyMembers].map(m => {
-                  const active = apptFilterMember === m;
-                  return (
-                    <div key={m} onClick={()=>setApptFilterMember(m)} style={{flexShrink:0,display:"flex",alignItems:"center",gap:4,padding:"5px 12px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?"#00BEFF":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#000":T.textMuted,transition:"all 0.15s"}}>
-                      👤 {m}
-                    </div>
-                  );
-                })}
-              </div>
-              {(apptSyncMsg || apptSyncedAt) && (
-                <div role="status" style={{padding:"8px 12px",margin:"4px 0 0",fontSize:12,fontWeight:600,color:T.text,textAlign:"center"}}>
-                  {apptSyncMsg || "Mailbox checked."}
-                  {apptSyncedAt ? ` Last synced ${new Date(apptSyncedAt).toLocaleString()}.` : ""}
-                </div>
-              )}
-            </div>
-            {showApptForm && (
-              <div style={{position:"absolute",inset:0,zIndex:200,background:isDark?"rgba(0,0,0,0.7)":"rgba(0,0,0,0.4)",display:"flex",flexDirection:"column",justifyContent:"flex-end"}} onClick={()=>{setShowApptForm(false);setApptEditId(null);}}>
-                <div style={{background:isDark?"#13151A":"#fff",borderRadius:"24px 24px 0 0",padding:"20px 18px 36px",border:`1px solid ${T.border}`}} onClick={e=>e.stopPropagation()}>
-                  <div style={{width:36,height:4,background:isDark?"rgba(255,255,255,0.2)":"rgba(0,0,0,0.15)",borderRadius:2,margin:"0 auto 16px"}}/>
-                  <div style={{fontSize:15,fontWeight:800,color:T.text,marginBottom:14}}>{apptEditId ? "✏️ Edit Appointment" : "🩺 New Appointment"}</div>
-
-                  {/* Doctor type */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Doctor / Type</div>
-                  <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
-                    {DOCTOR_TYPES.map(d=>(
-                      <div key={d} onClick={()=>setApptForm(f=>({...f,doctor:d}))} style={{padding:"8px 12px",borderRadius:20,fontSize:12,fontWeight:600,cursor:"pointer",minHeight:36,display:"flex",alignItems:"center",background:apptForm.doctor===d?"#00BEFF":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:apptForm.doctor===d?"#000":T.textMuted}}>{d}</div>
-                    ))}
-                  </div>
-
-                  {/* Family member */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Family Member</div>
-                  <div style={{display:"flex",gap:6,marginBottom:12}}>
-                    {familyMembers.map(m=>(
-                      <div key={m} onClick={()=>setApptForm(f=>({...f,member:m}))} style={{padding:"8px 14px",borderRadius:20,fontSize:12,fontWeight:600,cursor:"pointer",minHeight:36,display:"flex",alignItems:"center",background:apptForm.member===m?"#00BEFF":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:apptForm.member===m?"#000":T.textMuted}}>{m}</div>
-                    ))}
-                  </div>
-
-                  {/* Doctor name */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Doctor Name</div>
-                  <input value={apptForm.doctorName} onChange={e=>setApptForm(f=>({...f,doctorName:e.target.value}))} placeholder="e.g. Dr. Smith" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",marginBottom:12,boxSizing:"border-box",minHeight:48}}/>
-
-                  {/* Address */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Clinic / Hospital Address</div>
-                  <input value={apptForm.address} onChange={e=>setApptForm(f=>({...f,address:e.target.value}))} placeholder="e.g. 123 Main St, Canton, MI" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",marginBottom:12,boxSizing:"border-box",minHeight:48}}/>
-
-                  {/* Date & Time */}
-                  <div style={{display:"flex",gap:8,marginBottom:12}}>
-                    <div style={{flex:1}}>
-                      <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Date</div>
-                      <input type="date" value={apptForm.date} onChange={e=>setApptForm(f=>({...f,date:e.target.value}))} style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48}}/>
-                    </div>
-                    <div style={{flex:1}}>
-                      <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Time</div>
-                      <input type="time" value={apptForm.time} onChange={e=>setApptForm(f=>({...f,time:e.target.value}))} style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48}}/>
-                    </div>
-                  </div>
-
-                  {/* Notes */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Notes (optional)</div>
-                  <input value={apptForm.notes} onChange={e=>setApptForm(f=>({...f,notes:e.target.value}))} placeholder="e.g. Annual checkup, bring insurance card…" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",marginBottom:16,boxSizing:"border-box",minHeight:48}}/>
-
-                  <div onClick={saveAppt} style={{background:"linear-gradient(135deg,#00BEFF,#0080CC)",borderRadius:16,padding:"16px",textAlign:"center",cursor:"pointer",fontSize:15,fontWeight:800,color:"#fff",minHeight:52}}>
-                    {apptEditId ? "✏️ Update Appointment" : "💾 Save Appointment"}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Appointments list */}
-            <div style={{flex:1,overflowY:"auto",padding:"10px 14px 16px",WebkitOverflowScrolling:"touch"}}>
-              {apptLoading && (
-                <div style={{textAlign:"center",paddingTop:40}}>
-                  <div style={{fontSize:32,marginBottom:8}}>🩺</div>
-                  <div style={{fontSize:14,color:T.textFaint}}>Loading appointments…</div>
-                </div>
-              )}
-              {!apptLoading && apptItems.length === 0 && (
-                <div style={{textAlign:"center",paddingTop:50}}>
-                  <div style={{fontSize:52,marginBottom:12}}>🏥</div>
-                  <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>No appointments yet</div>
-                  <div style={{fontSize:13,color:T.textFaint,marginBottom:20}}>Tap + Add or 📧 Sync from Gmail</div>
-                  <div onClick={()=>{setApptForm({doctor:DOCTOR_TYPES[0],doctorName:"",address:"",member:familyMembers[0]||"",date:"",time:"",notes:""});setShowApptForm(true);}} style={{display:"inline-block",background:"linear-gradient(135deg,#00BEFF,#0080CC)",borderRadius:16,padding:"12px 24px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>+ Add Appointment</div>
-                </div>
-              )}
-              {(() => {
-                const filterM = apptFilterMember;
-                const filtered = filterM === "All" ? apptItems : apptItems.filter(a => a.member === filterM);
-                const todayKey = new Date().toISOString().slice(0, 10);
-                const upcoming = filtered.filter(a => !a.done && (!a.date || a.date >= todayKey));
-                const past     = filtered.filter(a => a.done || (a.date && a.date < todayKey));
-                return (
-                  <>
-                    {upcoming.map((a, i) => (
-                      <div key={a.id} style={{background:T.bgCard,borderRadius:18,padding:"14px 16px",marginBottom:10,border:`1px solid ${T.border}`,borderLeft:"3px solid #00BEFF",animation:`slideUp 0.25s ease ${i*0.05}s both`}}>
-                        <div style={{display:"flex",alignItems:"flex-start",gap:12}}>
-                          <div style={{fontSize:24,flexShrink:0}}>{a.doctor?.split(" ")[0]||"🩺"}</div>
-                          <div style={{flex:1,minWidth:0}}>
-                            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:3}}>
-                              <div style={{fontSize:14,fontWeight:800,color:T.text}}>{a.doctorName ? `Dr. ${a.doctorName}` : a.doctor}</div>
-                              <div style={{display:"flex",gap:6,alignItems:"center"}}>
-                                <div onClick={()=>{ setApptEditId(a.id); setApptForm({ doctor:a.doctor||DOCTOR_TYPES[0], doctorName:a.doctorName||"" , address:a.address||"", member:a.member||"", date:a.date||"", time:a.time||"", notes:a.notes||"" }); setShowApptForm(true); }} style={{fontSize:14,cursor:"pointer",color:"#00BEFF",padding:"2px 4px"}} title="Edit">✏️</div>
-                                <div onClick={()=>deleteAppt(a.id)} style={{fontSize:15,cursor:"pointer",color:T.textFaint,padding:"2px 4px"}}>❌</div>
-                              </div>
-                            </div>
-                            <div style={{fontSize:12,color:T.textMuted,marginBottom:4,fontWeight:600}}>{a.doctor}</div>
-                            <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:4}}>
-                              <span style={{fontSize:10,fontWeight:700,color:"#00BEFF",background:"rgba(0,190,255,0.12)",padding:"2px 8px",borderRadius:20}}>👤 {a.member||"Family"}</span>
-                              {a.date && <span style={{fontSize:10,color:T.textMuted,fontWeight:600}}>📅 {new Date(a.date+"T12:00:00").toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"})}</span>}
-                              {a.time && <span style={{fontSize:10,color:T.textMuted,fontWeight:600}}>🕐 {(()=>{ try { const [h,m]=a.time.split(":"); const hr=parseInt(h,10); return `${hr%12||12}:${m} ${hr<12?"AM":"PM"}`; } catch { return a.time; } })()}</span>}
-                            </div>
-                            {a.address && (
-                              <a href={`https://maps.google.com/?q=${encodeURIComponent(a.address)}`} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",minHeight:44,alignItems:"center",textDecoration:"none",fontSize:13,fontWeight:700,color:T.text}}>
-                                Directions · {a.address}
-                              </a>
-                            )}
-                            {a.phone && (
-                              <a href={`tel:${a.phone.replace(/[^\d+]/g, "")}`} style={{display:"inline-flex",minHeight:44,alignItems:"center",marginLeft:8,fontSize:13,fontWeight:700,color:T.text}}>Call</a>
-                            )}
-                            {a.notes && <div style={{fontSize:12,color:T.textFaint}}>{a.notes}</div>}
-                          </div>
-                        </div>
-                        <div onClick={()=>toggleApptDone(a.id, a.done)} style={{marginTop:10,background:isDark?"rgba(0,190,255,0.1)":"rgba(0,190,255,0.08)",border:"1px solid rgba(0,190,255,0.25)",borderRadius:10,padding:"7px",textAlign:"center",cursor:"pointer",fontSize:11,fontWeight:700,color:"#00BEFF"}}>
-                          ✔ Mark as Completed
-                        </div>
-                      </div>
-                    ))}
-                    {past.length > 0 && (
-                      <>
-                        <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,margin:"16px 0 8px 4px"}}>✔ Past ({past.length})</div>
-                        {past.map((a, i) => (
-                          <div key={a.id} style={{display:"flex",alignItems:"center",gap:12,background:isDark?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.03)",borderRadius:16,padding:"12px 14px",marginBottom:8,border:`1px solid ${T.border}`,opacity:0.55}}>
-                            <div style={{fontSize:20}}>{a.doctor?.split(" ")[0]||"🩺"}</div>
-                            <div style={{flex:1,minWidth:0}}>
-                              <div style={{fontSize:13,fontWeight:600,color:T.textMuted,textDecoration:"line-through"}}>{a.doctor}</div>
-                              <div style={{fontSize:10,color:T.textFaint}}>👤 {a.member||"Family"} · 📅 {a.date}</div>
-                            </div>
-                            <div onClick={()=>deleteAppt(a.id)} style={{fontSize:15,cursor:"pointer",color:T.textFaint,padding:"4px"}}>❌</div>
-                          </div>
-                        ))}
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-
-          </>
+          <DoctorsScreen
+            isDark={isDark}
+            visits={apptItems}
+            loading={apptLoading}
+            members={familyMembers}
+            filter={apptFilterMember}
+            onFilter={setApptFilterMember}
+            types={DOCTOR_TYPES}
+            form={apptForm}
+            setForm={setApptForm}
+            editing={!!apptEditId}
+            open={showApptForm}
+            onOpen={() => { setApptEditId(null); setApptForm(blankVisit()); setShowApptForm(true); }}
+            onEdit={(visit) => { setApptEditId(visit.id); setApptForm({ doctor: visit.doctor || DOCTOR_TYPES[0], doctorName: visit.doctorName || "", address: visit.address || "", member: visit.member || "", date: visit.date || "", time: visit.time || "", notes: visit.notes || "", phone: visit.phone || "", followUp: visit.followUp || "" }); setShowApptForm(true); }}
+            onClose={() => { setShowApptForm(false); setApptEditId(null); }}
+            onSave={saveAppt}
+            onDelete={deleteAppt}
+            onComplete={toggleApptDone}
+            onSync={syncGmailAppointments}
+            syncing={apptSyncing}
+            syncMsg={apptSyncMsg}
+            syncedAt={apptSyncedAt}
+            onBack={goHome}
+          />
         )}
 
         {/* ─── TODO SCREEN ────────────────────────────────────────*/}
