@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { calendarDateFromText, parseDate } from "../dates.js";
+import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
+import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
@@ -1256,6 +1257,7 @@ export default function PulseApp() {
   // ─── GMAIL APPOINTMENT SYNC ────────────────────────────────────────
   const [apptSyncing, setApptSyncing] = useState(false);
   const [apptSyncMsg, setApptSyncMsg] = useState("");
+  const [apptSyncedAt, setApptSyncedAt] = useState(() => localStorage.getItem("pulse_appt_synced_at") || "");
 
   function apptDecodeBody(rawBody) {
     try { const b64 = rawBody.replace(/-/g,'+').replace(/_/g,'/'); return decodeURIComponent(escape(atob(b64))); } catch { return ""; }
@@ -1395,13 +1397,17 @@ export default function PulseApp() {
 
     try {
       const seenIds = new Set(apptItems.filter(a => a.gmailId).map(a => a.gmailId));
+      let gmailStatus = 0;
       for (const q of QUERIES) {
         const listRes = await fetch(
           `https://www.googleapis.com/gmail/v1/users/me/messages?maxResults=25&q=${encodeURIComponent(q)}`,
           { headers: { Authorization: `Bearer ${fwToken}` } }
         );
-        if (listRes.status === 401) { setApptSyncMsg("⚠️ Session expired — please log out and back in"); setApptSyncing(false); return; }
-        if (!listRes.ok) continue;
+        if (!listRes.ok) {
+          gmailStatus = listRes.status;
+          if (listRes.status === 401 || listRes.status === 403) break;
+          continue;
+        }
         const listData = await listRes.json();
         for (const msg of (listData.messages || []).slice(0, 15)) {
           try {
@@ -1416,16 +1422,15 @@ export default function PulseApp() {
             if (!msgRes.ok) continue;
             const msgData = await msgRes.json();
             const subject = msgData.payload?.headers?.find(h => h.name === "Subject")?.value || "";
-            const body = apptExtractText(msgData.payload);
-            const doctorType = apptClassifyDoctor(subject, body);
-            if (!doctorType) continue; // not a medical email
+            const body = messageText(msgData.payload);
+            const doctorType = classifyDoctor(subject, body);
+            if (!doctorType) continue;
 
-            const fields = apptExtractFields(subject, body);
+            const fields = extractFields(subject, body);
             if (!fields.date) {
-              // fallback: use email date
               const dateHdr = msgData.payload?.headers?.find(h => h.name === "Date")?.value || "";
               const pd = new Date(dateHdr);
-              if (!isNaN(pd)) fields.date = pd.toISOString().split("T")[0];
+              if (!isNaN(pd)) fields.date = formatLocalDate(pd);
             }
             if (!fields.date) continue;
 
@@ -1438,7 +1443,8 @@ export default function PulseApp() {
               member,
               date: fields.date,
               time: fields.time || "",
-              notes: fields.name.slice(0, 120),
+              notes: fields.reason,
+              phone: fields.phone || "",
               done: new Date(fields.date) < new Date(new Date().toISOString().split("T")[0]),
               createdAt: Date.now(),
               addedBy: "Gmail Sync",
@@ -1489,13 +1495,13 @@ export default function PulseApp() {
               const title = event.summary || "";
               const desc = event.description || "";
               // Import if it matches medical keywords OR has "appointment" in the title
-              let doctorType = apptClassifyDoctor(title, desc);
+              let doctorType = classifyDoctor(title, desc);
               if (!doctorType && /appointment/i.test(title)) doctorType = "👨‍⚕️ Primary Care";
               if (!doctorType) { console.log(`Skipped: "${title}" — no medical match`); continue; }
               const startRaw = event.start?.dateTime || event.start?.date || "";
               const startDate = new Date(startRaw);
               if (isNaN(startDate)) continue;
-              const dateStr = startDate.toISOString().split("T")[0];
+              const dateStr = formatLocalDate(startDate);
               const timeStr = event.start?.dateTime
                 ? `${String(startDate.getHours()).padStart(2,"0")}:${String(startDate.getMinutes()).padStart(2,"0")}`
                 : "";
@@ -1533,12 +1539,23 @@ export default function PulseApp() {
         await fwWriteFile(fwWorkspace.fileIds.appointments, latest, fwToken);
       }
 
-      setApptSyncMsg(imported > 0 ? `✅ Imported ${imported} appointment${imported>1?"s":""}` : "✅ No new appointments found");
+      if (gmailStatus === 401 || gmailStatus === 403) {
+        setApptSyncMsg(gmailFailureMessage(gmailStatus));
+      } else if (imported > 0) {
+        const stamp = new Date().toISOString();
+        localStorage.setItem("pulse_appt_synced_at", stamp);
+        setApptSyncedAt(stamp);
+        setApptSyncMsg(`Imported ${imported} visit${imported > 1 ? "s" : ""}.`);
+      } else {
+        const stamp = new Date().toISOString();
+        localStorage.setItem("pulse_appt_synced_at", stamp);
+        setApptSyncedAt(stamp);
+        setApptSyncMsg(gmailStatus ? gmailFailureMessage(gmailStatus) : "No new appointment emails found.");
+      }
     } catch(e) {
-      setApptSyncMsg("⚠️ Sync failed — check connection");
+      setApptSyncMsg("Sync failed. Check the connection and try again.");
     }
     setApptSyncing(false);
-    setTimeout(() => setApptSyncMsg(""), 4000);
   }
 
   // ─── TODO STATE ────────────────────────────────────────
@@ -4496,9 +4513,9 @@ export default function PulseApp() {
                   </div>
                 </div>
                 <div style={{display:"flex",gap:6}}>
-                  <div onClick={apptSyncing?undefined:syncGmailAppointments} style={{background:apptSyncing?"rgba(0,190,255,0.15)":"linear-gradient(135deg,#4CAF50,#2E7D32)",borderRadius:14,padding:"9px 12px",cursor:apptSyncing?"wait":"pointer",fontSize:12,fontWeight:700,color:apptSyncing?T.textMuted:"#fff",display:"flex",alignItems:"center",gap:4}}>
-                    {apptSyncing ? <span style={{animation:"spin 1s linear infinite",display:"inline-block"}}>⏳</span> : "📧"} Sync
-                  </div>
+                  <button type="button" onClick={apptSyncing?undefined:syncGmailAppointments} style={{minHeight:44,background:apptSyncing?"rgba(34,38,74,0.15)":"#22264a",border:"none",borderRadius:14,padding:"9px 12px",cursor:apptSyncing?"wait":"pointer",fontSize:12,fontWeight:700,color:"#fff"}}>
+                    {apptSyncing ? "Syncing…" : "Sync from email"}
+                  </button>
                   <div onClick={()=>{setApptForm({doctor:DOCTOR_TYPES[0],doctorName:"",address:"",member:familyMembers[0]||"",date:"",time:"",notes:""});setShowApptForm(true);}} style={{background:"linear-gradient(135deg,#00BEFF,#0080CC)",borderRadius:14,padding:"9px 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>
                     + Add
                   </div>
@@ -4516,9 +4533,10 @@ export default function PulseApp() {
                   );
                 })}
               </div>
-              {apptSyncMsg && (
-                <div style={{padding:"6px 12px",margin:"4px 0 0",fontSize:11,fontWeight:600,color:apptSyncMsg.startsWith("✅")?"#22C55E":apptSyncMsg.startsWith("⚠")?"#FFB800":"#00BEFF",textAlign:"center"}}>
-                  {apptSyncMsg}
+              {(apptSyncMsg || apptSyncedAt) && (
+                <div role="status" style={{padding:"8px 12px",margin:"4px 0 0",fontSize:12,fontWeight:600,color:T.text,textAlign:"center"}}>
+                  {apptSyncMsg || "Mailbox checked."}
+                  {apptSyncedAt ? ` Last synced ${new Date(apptSyncedAt).toLocaleString()}.` : ""}
                 </div>
               )}
             </div>
@@ -4594,8 +4612,9 @@ export default function PulseApp() {
               {(() => {
                 const filterM = apptFilterMember;
                 const filtered = filterM === "All" ? apptItems : apptItems.filter(a => a.member === filterM);
-                const upcoming = filtered.filter(a => !a.done);
-                const past     = filtered.filter(a => a.done);
+                const todayKey = new Date().toISOString().slice(0, 10);
+                const upcoming = filtered.filter(a => !a.done && (!a.date || a.date >= todayKey));
+                const past     = filtered.filter(a => a.done || (a.date && a.date < todayKey));
                 return (
                   <>
                     {upcoming.map((a, i) => (
@@ -4617,11 +4636,14 @@ export default function PulseApp() {
                               {a.time && <span style={{fontSize:10,color:T.textMuted,fontWeight:600}}>🕐 {(()=>{ try { const [h,m]=a.time.split(":"); const hr=parseInt(h,10); return `${hr%12||12}:${m} ${hr<12?"AM":"PM"}`; } catch { return a.time; } })()}</span>}
                             </div>
                             {a.address && (
-                              <a href={`https://maps.google.com/?q=${encodeURIComponent(a.address)}`} target="_blank" rel="noopener noreferrer" style={{textDecoration:"none"}}>
-                                <div style={{fontSize:11,color:"#00BEFF",marginBottom:3}}>📍 {a.address}</div>
+                              <a href={`https://maps.google.com/?q=${encodeURIComponent(a.address)}`} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",minHeight:44,alignItems:"center",textDecoration:"none",fontSize:13,fontWeight:700,color:T.text}}>
+                                Directions · {a.address}
                               </a>
                             )}
-                            {a.notes && <div style={{fontSize:11,color:T.textFaint,fontStyle:"italic"}}>{a.notes}</div>}
+                            {a.phone && (
+                              <a href={`tel:${a.phone.replace(/[^\d+]/g, "")}`} style={{display:"inline-flex",minHeight:44,alignItems:"center",marginLeft:8,fontSize:13,fontWeight:700,color:T.text}}>Call</a>
+                            )}
+                            {a.notes && <div style={{fontSize:12,color:T.textFaint}}>{a.notes}</div>}
                           </div>
                         </div>
                         <div onClick={()=>toggleApptDone(a.id, a.done)} style={{marginTop:10,background:isDark?"rgba(0,190,255,0.1)":"rgba(0,190,255,0.08)",border:"1px solid rgba(0,190,255,0.25)",borderRadius:10,padding:"7px",textAlign:"center",cursor:"pointer",fontSize:11,fontWeight:700,color:"#00BEFF"}}>
