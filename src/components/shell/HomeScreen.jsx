@@ -52,7 +52,6 @@ export function HomeScreen({
   onAddVisit,
 }) {
   const c = homePalette(isDark);
-  const [query, setQuery] = useState("");
   const [layout, setLayout] = useState("grid");
   const [menu, setMenu] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -62,10 +61,8 @@ export function HomeScreen({
   const tiles = useMemo(() => {
     const list = [...TILES];
     if (canViewHealthLogs(me)) list.splice(8, 0, { key: "periodcal", label: "Cycle", hint: "Private" });
-    const q = query.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((tile) => `${tile.label} ${tile.hint}`.toLowerCase().includes(q));
-  }, [me, query]);
+    return list;
+  }, [me]);
   const ratio = completionRatio(groceryDone + todoDone, groceryPending + todoPending);
   const now = new Date();
   const initial = firstName(userName || me?.name).slice(0, 1).toUpperCase();
@@ -97,19 +94,7 @@ export function HomeScreen({
               <MenuMark />
             </button>
           </div>
-          <style>{"#pulse-home-search::placeholder{color:rgba(255,255,255,.72)}"}</style>
-          <label htmlFor="pulse-home-search" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, minHeight: tokens.tap, padding: "0 14px", borderRadius: 18, background: c.search, color: "#fff" }}>
-            <SearchMark />
-            <input
-              id="pulse-home-search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search..."
-              aria-label="Search home"
-              style={{ flex: 1, minHeight: tokens.tap, border: "none", background: "transparent", color: "#fff", outline: "none" }}
-            />
-          </label>
-          <section aria-label="Today" style={{ marginTop: 14, padding: 16, borderRadius: tokens.radius.xl, background: "linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05))", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 12px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25)" }}>
+          <section aria-label="Today" style={{ marginTop: 8, padding: 16, borderRadius: tokens.radius.xl, background: "linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05))", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 12px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25)" }}>
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <span aria-hidden="true" style={{ width: 54, height: 54, borderRadius: 18, display: "grid", placeItems: "center", background: "linear-gradient(180deg, #8eb6ff, #3a4a9a)", boxShadow: "0 8px 16px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.5)" }}>
                 <SunMark />
@@ -142,7 +127,6 @@ export function HomeScreen({
             </div>
           </div>
 
-          {tiles.length === 0 && <p style={{ color: c.muted }}>No matches.</p>}
           {layout === "grid" ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
               {tiles.map((tile) => (
@@ -266,14 +250,6 @@ function MenuMark() {
   return (
     <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true">
       <path d="M1 1h18M1 7h18M1 13h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-function SearchMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="11" cy="11" r="7" fill="none" stroke="#fff" strokeWidth="2" />
-      <path d="M16 16l5 5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }
