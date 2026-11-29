@@ -3,6 +3,7 @@ import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
 import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
 import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
+import { TravelScreen } from "../features/travel/TravelScreen.jsx";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
@@ -2267,9 +2268,11 @@ export default function PulseApp() {
     setResvLoading(false);
   }
 
-  async function saveResv() {
-    if (!resvForm.name || !resvForm.date) return;
-    const item = { ...resvForm, past: false, createdAt: Date.now() };
+  async function saveResv(override) {
+    const blank = { type:"", name:"", date:"", time:"", partySize:"", confirmNo:"", address:"", notes:"", assignedTo:"" };
+    const form = override?.name && override?.date ? { ...blank, ...override } : resvForm;
+    if (!form.name || !form.date) return;
+    const item = { ...form, past: false, createdAt: Date.now() };
     const tempId = "temp_" + Date.now();
     setResvItems(prev => { const updated = [...prev, { id: tempId, ...item }].sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_resv_items", JSON.stringify(updated)); return updated; });
     setShowResvForm(false);
@@ -4545,286 +4548,20 @@ export default function PulseApp() {
           />
         )}
 
-        {/* ─── RESERVATIONS SCREEN ────────────────────────────────────────*/}
         {mainTab === "reservations" && (
-          <>
-            <ScreenHero title="Travel" subtitle={"Trips and bookings"} image={HEROES.reservations} isDark={isDark} onBack={goHome} />
-            <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
-                <div>
-                  <h2 style={{fontSize:22,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",letterSpacing:"-0.02em",margin:0}}>🗓️ Reservations</h2>
-                  <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{resvItems.filter(r=>!r.past).length} upcoming · {resvItems.filter(r=>r.past).length} past</div>
-                </div>
-                <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                  {gAccounts.length > 0 && (
-                    <div
-                      onClick={()=>{
-                        let snapshot = resvItems;
-                        (async()=>{
-                          for(const acc of gAccounts){
-                            await syncAccountReservations(acc, snapshot);
-                            setResvItems(prev=>{ snapshot=prev; return prev; });
-                          }
-                        })();
-                      }}
-                      style={{background:"rgba(99,102,241,0.15)",borderRadius:14,padding:"9px 13px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#6366F1",display:"flex",alignItems:"center",gap:5}}
-                    >
-                      {Object.values(gSyncing).some(Boolean)?"⏳":"📍§"} Sync Emails
-                    </div>
-                  )}
-                  <div onClick={()=>setShowResvForm(true)} style={{background:"linear-gradient(135deg,#F97316,#EAB308)",borderRadius:14,padding:"9px 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>+ Add</div>
-                </div>
-              </div>
-              {/* Type filter pills */}
-              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:4}}>
-                {[{id:"all",emoji:"\ud83d\uddd3\ufe0f",label:"All"}, ...RESV_TYPES].map(t=>{
-                  const active = resvFilterType === t.id;
-                  return <div key={t.id} onClick={()=>setResvFilterType(t.id)} style={{flexShrink:0,padding:"5px 11px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?(t.color||"#F97316"):(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.emoji} {t.label}</div>;
-                })}
-              </div>
-            </div>
-
-            {/* Add Reservation Form */}
-            {showResvForm && (
-              <div style={{position:"absolute",inset:0,zIndex:200,background:"rgba(0,0,0,0.6)",display:"flex",flexDirection:"column",justifyContent:"flex-end"}} onClick={()=>setShowResvForm(false)}>
-                <div style={{background:isDark?"#13151A":"#fff",borderRadius:"24px 24px 0 0",padding:"20px 18px max(36px,calc(36px + env(safe-area-inset-bottom,0px)))",border:`1px solid ${T.border}`,maxHeight:"85%",overflowY:"auto",WebkitOverflowScrolling:"touch"}} onClick={e=>e.stopPropagation()}>
-                  <div style={{width:36,height:4,background:isDark?"rgba(255,255,255,0.2)":"rgba(0,0,0,0.15)",borderRadius:2,margin:"0 auto 16px"}}/>
-                  <div style={{fontSize:15,fontWeight:800,color:T.text,marginBottom:14}}>🗓️ New Reservation</div>
-
-                  {/* Type */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Type</div>
-                  <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
-                    {RESV_TYPES.map(t=>(
-                      <div key={t.id} onClick={()=>setResvForm(f=>({...f,type:t.id}))} style={{padding:"5px 11px",borderRadius:20,fontSize:11,fontWeight:600,cursor:"pointer",background:resvForm.type===t.id?t.color:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.06)"),color:resvForm.type===t.id?"#fff":T.textMuted}}>{t.emoji} {t.label}</div>
-                    ))}
-                  </div>
-
-                  {/* Name */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Name / Place</div>
-                  <input value={resvForm.name} onChange={e=>setResvForm(f=>({...f,name:e.target.value}))} placeholder="e.g. The Capital Grille, Marriott Downtown\u2026" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,marginBottom:12,boxSizing:"border-box"}}/>
-
-                  {/* Address */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Address</div>
-                  <input value={resvForm.address} onChange={e=>setResvForm(f=>({...f,address:e.target.value}))} placeholder="e.g. 500 Main St, Detroit, MI" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,marginBottom:12,boxSizing:"border-box"}}/>
-
-                  {/* Date, Time, Party size */}
-                  <div style={{display:"flex",gap:8,marginBottom:12}}>
-                    <div style={{flex:2}}>
-                      <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Date</div>
-                      <input type="date" value={resvForm.date} onChange={e=>setResvForm(f=>({...f,date:e.target.value}))} style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,boxSizing:"border-box"}}/>
-                    </div>
-                    <div style={{flex:1.5}}>
-                      <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Time</div>
-                      <input type="time" value={resvForm.time} onChange={e=>setResvForm(f=>({...f,time:e.target.value}))} style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,boxSizing:"border-box"}}/>
-                    </div>
-                    <div style={{flex:1}}>
-                      <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Guests</div>
-                      <input type="number" value={resvForm.partySize} onChange={e=>setResvForm(f=>({...f,partySize:e.target.value}))} placeholder="2" min="1" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,boxSizing:"border-box"}}/>
-                    </div>
-                  </div>
-
-                  {/* Confirmation # */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Confirmation # (optional)</div>
-                  <input value={resvForm.confirmNo} onChange={e=>setResvForm(f=>({...f,confirmNo:e.target.value}))} placeholder="e.g. RES-12345" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,marginBottom:12,boxSizing:"border-box"}}/>
-
-                  {/* Assigned To */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Assigned To (optional)</div>
-                  <select value={resvForm.assignedTo} onChange={e=>setResvForm(f=>({...f,assignedTo:e.target.value}))} style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"10px 12px",fontSize:13,color:resvForm.assignedTo?T.text:T.textFaint,outline:"none",fontFamily:"inherit",marginBottom:12,boxSizing:"border-box",appearance:"none"}}>
-                    <option value="">— None —</option>
-                    {familyMembers.map(m=><option key={m} value={m}>{m}</option>)}
-                  </select>
-
-                  {/* Notes */}
-                  <div style={{fontSize:11,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.07em",fontWeight:700,marginBottom:6}}>Notes (optional)</div>
-                  <input value={resvForm.notes} onChange={e=>setResvForm(f=>({...f,notes:e.target.value}))} placeholder="e.g. Window table, anniversary dinner\u2026" style={{width:"100%",background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",minHeight:48,marginBottom:16,boxSizing:"border-box"}}/>
-
-                  <div onClick={saveResv} style={{background:"linear-gradient(135deg,#F97316,#EAB308)",borderRadius:16,padding:"16px",textAlign:"center",cursor:"pointer",fontSize:15,fontWeight:800,color:"#fff",minHeight:52}}>
-                    💾 Save Reservation
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* List */}
-            <div style={{flex:1,overflowY:"auto",padding:"10px 14px 16px",WebkitOverflowScrolling:"touch"}}>
-
-              {resvLoading && <div style={{textAlign:"center",paddingTop:40}}><div style={{fontSize:32,marginBottom:8}}>🗓️</div><div style={{fontSize:14,color:T.textFaint}}>Loading reservations…</div></div>}
-              {!resvLoading && resvItems.length === 0 && (
-                <div style={{textAlign:"center",paddingTop:50}}>
-                  <div style={{fontSize:52,marginBottom:12}}>🗓️</div>
-                  <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>
-                    No reservations yet
-                  </div>
-                  <div style={{fontSize:13,color:T.textFaint,marginBottom:20}}>
-                    {gAccounts.length > 0
-                      ? "Syncing emails automatically… Tap \"Sync Emails\" to refresh, or add one manually"
-                      : "Connect Google to auto-import from email, or tap + Add to save one manually"}
-                  </div>
-                  <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap"}}>
-                      {gAccounts.length > 0 && (
-                        <div
-                          onClick={()=>{
-                            let snapshot = resvItems;
-                            (async()=>{
-                              for(const acc of gAccounts){
-                                await syncAccountReservations(acc, snapshot);
-                                setResvItems(prev=>{ snapshot=prev; return prev; });
-                              }
-                            })();
-                          }}
-                          style={{background:"rgba(99,102,241,0.15)",borderRadius:16,padding:"12px 20px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#6366F1"}}
-                        >
-                          {Object.values(gSyncing).some(Boolean)?"⏳ Syncing…":"📧 Sync Emails"}
-                        </div>
-                      )}
-                      <div onClick={()=>setShowResvForm(true)} style={{display:"inline-block",background:"linear-gradient(135deg,#F97316,#EAB308)",borderRadius:16,padding:"12px 24px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff"}}>+ Add Reservation</div>
-                    </div>
-                    {/* Sync status messages */}
-                    {Object.entries(gSyncMsg).map(([email, msg]) => (
-                      <div key={email} style={{marginTop:12,fontSize:12,color:msg.startsWith("⚠️")?"#FF3B5C":msg.startsWith("✅")?"#10B981":T.textFaint,textAlign:"center",padding:"8px 12px",background:msg.startsWith("⚠️")?"rgba(255,59,92,0.1)":msg.startsWith("✅")?"rgba(16,185,129,0.1)":"transparent",borderRadius:8}}>
-                        {msg}
-                        {msg.includes("expired") && (
-                          <div style={{marginTop:8}}>
-                            <span
-                              onClick={()=>{
-                                setGSyncMsg(prev=>({...prev,[email]:"🔄 Refreshing session…"}));
-                                doSilentTokenRefresh();
-                                setTimeout(()=>{
-                                  setGSyncMsg(prev=>({...prev,[email]:""}))
-                                  resvSyncedRef.current=false;
-                                  loadResvs().then(()=>syncAllAccounts());
-                                },3000);
-                              }}
-                              style={{display:"inline-block",background:"#FF3B5C",color:"#fff",padding:"6px 14px",borderRadius:20,cursor:"pointer",fontWeight:700,fontSize:12}}
-                            >🔄 Refresh Session</span>
-                            <span style={{display:"block",marginTop:6,fontSize:11,color:T.textFaint}}>or log out &amp; back in for a full reset</span>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                </div>
-              )}
-              {(() => {
-                const filterT = resvFilterType;
-                const filtered = filterT === "all" ? resvItems : resvItems.filter(r => r.type === filterT);
-                const upcoming = filtered.filter(r => !r.past);
-                const past     = filtered.filter(r => r.past);
-                return (
-                  <>
-                    {upcoming.map((r, i) => {
-                      const rt = RESV_TYPES.find(t => t.id === r.type) || { id:"other", label:"Other", emoji:"🗓️", color:"#6B7280" };
-                      return (
-                        <div key={r.id} style={{background:T.bgCard,borderRadius:18,padding:"16px",marginBottom:10,border:`1px solid ${T.border}`,borderLeft:`4px solid ${rt.color}`,animation:`slideUp 0.25s ease ${i*0.05}s both`}}>
-                          {/* ── Header: emoji + type badge + delete ── */}
-                          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                            <div style={{display:"flex",alignItems:"center",gap:8}}>
-                              <span style={{fontSize:22}}>{rt.emoji}</span>
-                              <span style={{fontSize:10,fontWeight:700,color:rt.color,background:`${rt.color}18`,padding:"3px 9px",borderRadius:20,letterSpacing:"0.03em"}}>{rt.label.toUpperCase()}</span>
-                            </div>
-                            <div onClick={()=>deleteResv(r.id)} style={{fontSize:16,cursor:"pointer",color:T.textFaint,padding:"4px 6px",borderRadius:8,lineHeight:1}} title="Delete">✕</div>
-                          </div>
-                          {/* ── Hotel / venue name ── */}
-                          <div style={{fontSize:16,fontWeight:800,color:T.text,marginBottom:10,lineHeight:1.3}}>{r.name}</div>
-                          {/* ── Structured info rows ── */}
-                          <div style={{display:"flex",flexDirection:"column",gap:6}}>
-                            {r.address && (
-                              <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72,paddingTop:1}}>Location</span>
-                                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}`} target="_blank" rel="noopener noreferrer" style={{textDecoration:"none",flex:1}}>
-                                  <span style={{fontSize:12,color:rt.color,fontWeight:600,lineHeight:1.4,display:"flex",alignItems:"center",gap:4}}>
-                                    📍 {r.address}
-                                    <span style={{fontSize:10,background:`${rt.color}20`,borderRadius:6,padding:"1px 5px",fontWeight:700,flexShrink:0}}>Maps ↗</span>
-                                  </span>
-                                </a>
-                              </div>
-                            )}
-                            {r.date && (
-                              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72}}>Check-in</span>
-                                <div>
-                                  <span style={{fontSize:13,fontWeight:700,color:T.text}}>
-                                    {new Date(r.date+"T12:00:00").toLocaleDateString([],{weekday:"short",month:"short",day:"numeric",year:"numeric"})}
-                                  </span>
-                                  {(r.checkInTime || r.time) && <span style={{fontSize:11,color:T.textMuted,fontWeight:500,display:"block"}}>{r.checkInTime || r.time}</span>}
-                                </div>
-                              </div>
-                            )}
-                            {(r.checkOut || (r.notes && r.notes.startsWith("Check-out:"))) && (
-                              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72}}>Check-out</span>
-                                <div>
-                                  <span style={{fontSize:13,fontWeight:700,color:T.text}}>
-                                    {(() => {
-                                      const co = r.checkOut || (r.notes||"").replace("Check-out:","").trim();
-                                      try { return new Date(co+"T12:00:00").toLocaleDateString([],{weekday:"short",month:"short",day:"numeric",year:"numeric"}); }
-                                      catch { return co; }
-                                    })()}
-                                  </span>
-                                  {r.checkOutTime && <span style={{fontSize:11,color:T.textMuted,fontWeight:500,display:"block"}}>{r.checkOutTime}</span>}
-                                </div>
-                              </div>
-                            )}
-                            {r.confirmNo && (
-                              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72}}>Confirm #</span>
-                                <span style={{fontSize:13,fontWeight:700,color:T.text,fontFamily:"monospace,monospace",letterSpacing:"0.05em"}}>{r.confirmNo}</span>
-                              </div>
-                            )}
-                            {r.partySize && (
-                              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72}}>Guests</span>
-                                <span style={{fontSize:13,color:T.text}}>👥 {r.partySize}</span>
-                              </div>
-                            )}
-                            {r.notes && !r.notes.startsWith("Check-out:") && (
-                              <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
-                                <span style={{fontSize:11,fontWeight:700,color:T.textFaint,minWidth:72,paddingTop:1}}>Notes</span>
-                                <span style={{fontSize:11,color:T.textFaint,fontStyle:"italic",flex:1}}>{r.notes}</span>
-                              </div>
-                            )}
-                          </div>
-                          {/* ── Source badge ── */}
-                          {(r.source === "gcal" || r.source === "gmail") && (
-                            <div style={{marginTop:8,display:"flex",alignItems:"center",gap:4}}>
-                              <span style={{fontSize:9,fontWeight:700,color:r.source==="gcal"?"#10B981":"#6366F1",background:r.source==="gcal"?"rgba(16,185,129,0.12)":"rgba(99,102,241,0.12)",borderRadius:6,padding:"2px 6px"}}>
-                                {r.source==="gcal"?"📅 Google Calendar":"📧 Gmail"}
-                              </span>
-                              {r.sourceEmail && <span style={{fontSize:9,color:T.textFaint}}>{r.sourceEmail}</span>}
-                            </div>
-                          )}
-                          {/* ── Mark as Past button ── */}
-                          <div onClick={()=>markResvPast(r.id, r.past)} style={{marginTop:12,background:isDark?`${rt.color}12`:`${rt.color}10`,border:`1px solid ${rt.color}30`,borderRadius:10,padding:"8px",textAlign:"center",cursor:"pointer",fontSize:11,fontWeight:700,color:rt.color}}>
-                            ✔ Mark as Past
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {past.length > 0 && (
-                      <>
-                        <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,margin:"16px 0 8px 4px"}}>✔ Past ({past.length})</div>
-                        {past.map(r => {
-                          const rt = RESV_TYPES.find(t => t.id === r.type) || { id:"other", label:"Other", emoji:"🗓️", color:"#6B7280" };
-                          return (
-                            <div key={r.id} style={{display:"flex",alignItems:"center",gap:12,background:isDark?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.03)",borderRadius:16,padding:"12px 14px",marginBottom:8,border:`1px solid ${T.border}`,opacity:0.55}}>
-                              <div style={{fontSize:22}}>{rt.emoji}</div>
-                              <div style={{flex:1,minWidth:0}}>
-                                <div style={{fontSize:13,fontWeight:600,color:T.textMuted,textDecoration:"line-through"}}>{r.name}</div>
-                                <div style={{fontSize:10,color:T.textFaint}}>📅 {r.date} {r.time && `· 🕐 ${r.time}`}</div>
-                              </div>
-                              <div onClick={()=>deleteResv(r.id)} style={{fontSize:15,cursor:"pointer",color:T.textFaint,padding:"4px"}}>❌</div>
-                            </div>
-                          );
-                        })}
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-
-          </>
+          <TravelScreen
+            isDark={isDark}
+            trips={resvItems}
+            types={RESV_TYPES}
+            filter={resvFilterType}
+            onFilter={setResvFilterType}
+            canSync={gAccounts.length > 0}
+            syncing={Object.values(gSyncing).some(Boolean)}
+            onSync={() => { void syncAllAccounts(); }}
+            onSave={(draft) => saveResv(draft)}
+            onDelete={deleteResv}
+            onBack={goHome}
+          />
         )}
 
         {/* ─── CLOTHING SCREEN ────────────────────────────────────────*/}
