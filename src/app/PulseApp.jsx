@@ -4203,9 +4203,9 @@ export default function PulseApp() {
                   return (
                     <button key={cu.id} onClick={()=>setRestaurantCuisine(cu.id)}
                       style={{
-                        flexShrink:0,padding:"8px 16px",borderRadius:24,border:"none",cursor:"pointer",
+                        flexShrink:0,minHeight:44,padding:"0 16px",borderRadius:24,border:"none",cursor:"pointer",
                         fontSize:12,fontWeight:active?700:500,letterSpacing:"0.01em",
-                        background:active?"#22C55E":(isDark?"rgba(255,255,255,0.06)":"#fff"),
+                        background:active?T.bgActive:T.bgCard,
                         color:active?"#fff":T.text,
                         boxShadow:active?"0 2px 8px rgba(34,197,94,0.3)":(isDark?"none":"0 1px 3px rgba(0,0,0,0.06)"),
                         border:active?"none":(isDark?"1px solid rgba(255,255,255,0.08)":`1px solid rgba(0,0,0,0.06)`),
@@ -4357,7 +4357,7 @@ export default function PulseApp() {
                 {groceryStores.map(s=>{
                   const active = groceryStore === s.id;
                   return (
-                    <div key={s.id} style={{flexShrink:0,display:"flex",alignItems:"center",gap:3,padding:"5px 10px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?s.color:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s",border:active?`1px solid ${s.color}`:"1px solid transparent"}}>
+                    <div key={s.id} style={{flexShrink:0,display:"flex",alignItems:"center",gap:6,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:13,fontWeight:700,background:active?T.bgActive:T.bgCard,color:active?"#fff":T.text,border:`1px solid ${active?T.bgActive:T.border}`}}>
                       <span onClick={()=>setGroceryStore(s.id)}>{s.emoji} {s.label}</span>
                       {s.id !== "all" && <span onClick={()=>removeGroceryStore(s.id)} style={{fontSize:9,opacity:0.6,marginLeft:2,cursor:"pointer"}}>❌</span>}
                     </div>
