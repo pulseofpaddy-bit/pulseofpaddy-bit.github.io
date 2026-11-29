@@ -26,7 +26,7 @@ function place(flag, time, weather) {
   return `${flag} ${time} ${temp}`.trim();
 }
 
-export function WorldClock({ secondCountry, homeWeather, awayWeather, isDark }) {
+export function WorldClock({ secondCountry, homeWeather, awayWeather, isDark, tone }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
@@ -34,7 +34,7 @@ export function WorldClock({ secondCountry, homeWeather, awayWeather, isDark }) 
   }, []);
   const c = palette(isDark);
   return (
-    <div style={{ display: "flex", gap: 14, justifyContent: "flex-end", fontSize: 12, color: c.text, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+    <div style={{ display: "flex", gap: 14, justifyContent: tone === "onDark" ? "flex-start" : "flex-end", flexWrap: "wrap", fontSize: 12, color: tone === "onDark" ? "#f7f8ff" : c.text, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
       <span>{place("🇺🇸", format(now, "America/New_York", "en-US"), homeWeather)}</span>
       <span>{place(secondCountry?.flag || "", format(now, secondCountry?.tz || "Asia/Kolkata", secondCountry?.locale), awayWeather)}</span>
     </div>

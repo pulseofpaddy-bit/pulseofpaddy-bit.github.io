@@ -1103,10 +1103,10 @@ export default function PulseApp() {
     setGroceryLoading(false);
   }
 
-  async function addGroceryItem() {
-    const text = groceryInput.trim();
+  async function addGroceryItem(textOverride) {
+    const text = String(typeof textOverride === "string" ? textOverride : groceryInput).trim();
     if (!text) return;
-    setGroceryInput("");
+    if (typeof textOverride !== "string") setGroceryInput("");
     const addedBy = fwUser?.name || "Family";
     const item = { id: "g_" + Date.now(), text, done: false, store: groceryStore === "all" ? "" : groceryStore, createdAt: Date.now(), addedBy, assignedTo: "" };
     setGroceryItems(prev => { const updated = [item, ...prev]; localStorage.setItem("pulse_grocery_items", JSON.stringify(updated)); return updated; });
@@ -1213,22 +1213,25 @@ export default function PulseApp() {
     setApptLoading(false);
   }
 
-  async function saveAppt() {
-    if (!apptForm.doctor || !apptForm.date) return;
-    const isEdit = !!apptEditId;
-    setShowApptForm(false);
-    setApptEditId(null);
-    setApptForm({ doctor:"", doctorName:"", address:"", member:"", date:"", time:"", notes:"" });
+  async function saveAppt(override) {
+    const form = override?.doctor && override?.date ? override : apptForm;
+    if (!form.doctor || !form.date) return;
+    const isEdit = !override && !!apptEditId;
+    if (!override) {
+      setShowApptForm(false);
+      setApptEditId(null);
+      setApptForm({ doctor:"", doctorName:"", address:"", member:"", date:"", time:"", notes:"" });
+    }
     if (isEdit) {
       // Update existing appointment
-      setApptItems(prev => { const updated = prev.map(i => i.id === apptEditId ? { ...i, ...apptForm } : i).sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
+      setApptItems(prev => { const updated = prev.map(i => i.id === apptEditId ? { ...i, ...form } : i).sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
       if (fwWorkspace?.fileIds?.appointments && fwToken) {
         const current = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
-        await fwWriteFile(fwWorkspace.fileIds.appointments, (Array.isArray(current) ? current : []).map(i => i.id === apptEditId ? { ...i, ...apptForm } : i), fwToken);
+        await fwWriteFile(fwWorkspace.fileIds.appointments, (Array.isArray(current) ? current : []).map(i => i.id === apptEditId ? { ...i, ...form } : i), fwToken);
       }
     } else {
       // Create new appointment
-      const item = { ...apptForm, id: "a_" + Date.now(), done: false, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
+      const item = { ...form, id: "a_" + Date.now(), done: false, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
       setApptItems(prev => { const updated = [...prev, item].sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
       if (fwWorkspace?.fileIds?.appointments && fwToken) {
         const current = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
@@ -1728,12 +1731,12 @@ export default function PulseApp() {
     return `${FAMILY_BASE}/${key}/todos`;
   }
 
-  async function addTodo() {
-    const text = todoInput.trim();
+  async function addTodo(textOverride, dueOverride) {
+    const text = String(typeof textOverride === "string" ? textOverride : todoInput).trim();
     if (!text) return;
-    setTodoInput("");
-    const due = todoDueDate;
-    setTodoDueDate("");
+    if (typeof textOverride !== "string") setTodoInput("");
+    const due = typeof dueOverride === "string" ? dueOverride : todoDueDate;
+    if (typeof dueOverride !== "string") setTodoDueDate("");
     const item = { id: "t_" + Date.now(), text, done:false, priority: todoPriority, assignee: todoAssignee === "all" ? "Family" : todoAssignee, dueDate: due, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
     setTodoItems(prev => { const updated = [item, ...prev]; localStorage.setItem("pulse_todo_items", JSON.stringify(updated)); return updated; });
     const fbUrl = getTodoFbUrl();
@@ -4147,12 +4150,25 @@ export default function PulseApp() {
               isDark={isDark}
               onOpen={openMainTab}
               onTheme={setThemeOverride}
+              onSettings={() => openMainTab("settings")}
               secondCountry={secondCountry}
               homeWeather={homeWeather}
               awayWeather={hydWeather}
               me={(fwMembers||[]).find(m=>m.email===fwUser?.email)}
+              userName={fwUser?.name}
+              groceryPending={groceryItems.filter(i => !i.done).length}
+              groceryDone={groceryItems.filter(i => i.done).length}
+              todoPending={todoItems.filter(t => !t.done).length}
+              todoDone={todoItems.filter(t => t.done).length}
+              events={[
+                ...apptItems.filter(a => !a.done && a.date).map(a => ({ id: `a-${a.id}`, date: String(a.date).slice(0, 10), label: a.doctorName || a.doctor || "Visit", kind: "Doctor", tab: "doctor" })),
+                ...todoItems.filter(t => !t.done && t.dueDate).map(t => ({ id: `t-${t.id}`, date: String(t.dueDate).slice(0, 10), label: t.text || "Task", kind: "To-do", tab: "todo" })),
+                ...resvItems.filter(r => !r.past && r.date).map(r => ({ id: `r-${r.id}`, date: String(r.date).slice(0, 10), label: r.name || r.type || "Trip", kind: "Travel", tab: "reservations" })),
+              ]}
+              onAddGrocery={(text) => addGroceryItem(text)}
+              onAddTodo={(text, due) => addTodo(text, due || "")}
+              onAddVisit={({ doctorName, date }) => saveAppt({ doctor: "👨‍⚕️ Primary Care", doctorName, address: "", member: fwUser?.name || "", date, time: "", notes: "" })}
             />
-            <BottomNav active={mainTab} onChange={openMainTab} isDark={isDark} />
           </>
         )}
 
