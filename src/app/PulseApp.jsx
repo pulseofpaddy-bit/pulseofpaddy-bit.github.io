@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
 import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
 import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
+import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
@@ -1735,13 +1736,15 @@ export default function PulseApp() {
     return `${FAMILY_BASE}/${key}/todos`;
   }
 
-  async function addTodo(textOverride, dueOverride) {
+  async function addTodo(textOverride, dueOverride, priorityOverride, assigneeOverride) {
     const text = String(typeof textOverride === "string" ? textOverride : todoInput).trim();
     if (!text) return;
     if (typeof textOverride !== "string") setTodoInput("");
     const due = typeof dueOverride === "string" ? dueOverride : todoDueDate;
     if (typeof dueOverride !== "string") setTodoDueDate("");
-    const item = { id: "t_" + Date.now(), text, done:false, priority: todoPriority, assignee: todoAssignee === "all" ? "Family" : todoAssignee, dueDate: due, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
+    const priority = priorityOverride || todoPriority;
+    const assignee = assigneeOverride || (todoAssignee === "all" ? "Family" : todoAssignee);
+    const item = { id: "t_" + Date.now(), text, done:false, priority, assignee, dueDate: due, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
     setTodoItems(prev => { const updated = [item, ...prev]; localStorage.setItem("pulse_todo_items", JSON.stringify(updated)); return updated; });
     const fbUrl = getTodoFbUrl();
     if (fbUrl) {
@@ -4528,161 +4531,18 @@ export default function PulseApp() {
           />
         )}
 
-        {/* ─── TODO SCREEN ────────────────────────────────────────*/}
         {mainTab === "todo" && (
-          <>
-            <ScreenHero title="To-Do" subtitle={"Tasks for the household"} image={HEROES.todo} isDark={isDark} onBack={goHome} />
-            <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
-                <div>
-                  <h2 style={{fontSize:22,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",letterSpacing:"-0.02em",margin:0}}>✅ To-Do</h2>
-                  <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{todoItems.filter(t=>!t.done).length} pending · {todoItems.filter(t=>t.done).length} done</div>
-                </div>
-                <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  {todoItems.some(t=>t.done) && (
-                    <div onClick={async()=>{const done=todoItems.filter(t=>t.done);setTodoItems(p=>p.filter(t=>!t.done));const fbUrl=getTodoFbUrl();if(fbUrl){try{await Promise.all(done.filter(t=>t.fbId).map(t=>fetch(`${fbUrl}/${t.fbId}.json`,{method:"DELETE"})));}catch(e){}}}} style={{fontSize:11,fontWeight:700,color:"#FF3B5C",cursor:"pointer",background:"rgba(255,59,92,0.1)",padding:"6px 12px",borderRadius:20}}>Clear Done</div>
-                  )}
-                  <div onClick={()=>{setShowAddTodo(p=>!p);setTodoInput("");setTodoDueDate("");setTodoPriority("medium");}} style={{width:36,height:36,borderRadius:18,background:showAddTodo?"#A855F7":"rgba(168,85,247,0.15)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,transition:"all 0.2s"}} title={showAddTodo?"Close":"Add Task"}>
-                    <span style={{fontSize:22,color:showAddTodo?"#fff":"#A855F7",fontWeight:300,lineHeight:1,marginTop:showAddTodo?1:-1}}>{showAddTodo?"×":"+"}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Assignee filter */}
-              <div style={{display:"flex",gap:6,overflowX:"auto",marginBottom:10,paddingBottom:2,alignItems:"center"}}>
-                {["all", ...familyMembers].map(m=>{
-                  const active = todoAssignee === m;
-                  return (
-                    <div key={m} onClick={()=>setTodoAssignee(m)} style={{flexShrink:0,display:"flex",alignItems:"center",gap:4,padding:"5px 10px",borderRadius:20,cursor:"pointer",fontSize:11,fontWeight:active?700:500,background:active?"#A855F7":(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:active?"#fff":T.textMuted,transition:"all 0.15s"}}>
-                      {m==="all"?"👥 All":`👤 ${m}`}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Add input */}
-              {showAddTodo && (
-              <div style={{background:isDark?"rgba(168,85,247,0.1)":"rgba(168,85,247,0.07)",border:"1px solid rgba(168,85,247,0.25)",borderRadius:16,padding:"12px 14px",marginBottom:10}}>
-                {/* Notification status */}
-                {notifPermission !== "granted" && (
-                  <div onClick={()=>typeof Notification!=="undefined"&&Notification.requestPermission().then(p=>setNotifPermission(p))} style={{display:"flex",alignItems:"center",gap:6,background:"rgba(168,85,247,0.15)",borderRadius:10,padding:"6px 10px",marginBottom:10,cursor:"pointer"}}>
-                    <span style={{fontSize:13}}>🔔</span>
-                    <span style={{fontSize:10,color:"#A855F7",fontWeight:700}}>{notifPermission==="denied"?"Notifications blocked — enable in browser settings":"Tap to enable due-date reminders"}</span>
-                  </div>
-                )}
-                {notifPermission === "granted" && (
-                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:8}}>
-                    <span style={{fontSize:11}}>🔔</span>
-                    <span style={{fontSize:10,color:"#00C864",fontWeight:700}}>Reminders on — you'll be notified 1 day before due date</span>
-                  </div>
-                )}
-                <div style={{display:"flex",gap:6,marginBottom:8}}>
-                  {TODO_PRIORITIES.map(p=>(
-                    <div key={p.id} onClick={()=>setTodoPriority(p.id)} style={{flex:1,padding:"8px 6px",borderRadius:12,cursor:"pointer",fontSize:11,minHeight:36,fontWeight:700,textAlign:"center",background:todoPriority===p.id?p.color:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:todoPriority===p.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{p.label}</div>
-                  ))}
-                </div>
-                <input value={todoInput} onChange={e=>setTodoInput(e.target.value)} placeholder={`Add task for ${todoAssignee==="all"?"family":todoAssignee}…`} style={{width:"100%",background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:"1px solid rgba(168,85,247,0.3)",borderRadius:12,padding:"0 14px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",marginBottom:8,boxSizing:"border-box",height:48,display:"block"}}/>
-                <div style={{position:"relative",marginBottom:8}}>
-                  <input type="date" value={todoDueDate} onChange={e=>setTodoDueDate(e.target.value)} style={{width:"100%",background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:`1px solid ${todoDueDate?"#A855F7":"rgba(168,85,247,0.3)"}`,borderRadius:12,padding:"0 14px",fontSize:14,color:todoDueDate?T.text:"transparent",outline:"none",fontFamily:"inherit",boxSizing:"border-box",height:48,display:"block",lineHeight:"48px",WebkitAppearance:"none",appearance:"none",transition:"border-color 0.2s"}}/>
-                  {!todoDueDate && (
-                    <div style={{position:"absolute",top:0,left:0,right:0,bottom:0,display:"flex",alignItems:"center",paddingLeft:14,fontSize:14,color:"#aaa",pointerEvents:"none",borderRadius:12}}>
-                      📅 Select due date
-                    </div>
-                  )}
-                </div>
-                <div onClick={()=>{addTodo();setShowAddTodo(false);}} style={{background: todoInput.trim()?"#A855F7":"rgba(168,85,247,0.25)",borderRadius:14,padding:"14px",textAlign:"center",cursor: todoInput.trim()?"pointer":"default",fontSize:14,fontWeight:800,color: todoInput.trim()?"#fff":"rgba(168,85,247,0.5)",transition:"all 0.2s",minHeight:48}}>
-                  ➕ Add Task
-                </div>
-              </div>
-              )}
-            </div>
-
-            <div style={{flex:1,overflowY:"auto",padding:"10px 14px 16px",WebkitOverflowScrolling:"touch"}}>
-              {todoLoading && todoItems.length === 0 && <div style={{textAlign:"center",paddingTop:40}}><div style={{fontSize:32,marginBottom:8}}>✅</div><div style={{fontSize:14,color:T.textFaint}}>Syncing tasks…</div></div>}
-              {!todoLoading && todoItems.length === 0 && (
-                <div style={{textAlign:"center",paddingTop:50}}>
-                  <div style={{fontSize:52,marginBottom:12}}>✅</div>
-                  <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>No tasks yet</div>
-                  <div style={{fontSize:13,color:T.textFaint}}>Add your first task above</div>
-                </div>
-              )}
-              {(() => {
-                // Use partial match: tab label "Rani" matches assignee "Rani Kavali", and vice versa
-                const filtered = todoAssignee === "all" ? todoItems : todoItems.filter(t => {
-                  const a = (t.assignee || "").toLowerCase();
-                  const f = todoAssignee.toLowerCase();
-                  return a === f || a.startsWith(f + " ") || f.startsWith(a + " ") || a.includes(f) || f.includes(a);
-                });
-                const pending  = filtered.filter(t => !t.done);
-                const done     = filtered.filter(t => t.done);
-                return (
-                  <>
-                    {pending.map((t, i) => {
-                      const pr = TODO_PRIORITIES.find(p => p.id === t.priority) || TODO_PRIORITIES[1];
-                      const today = new Date().toISOString().split("T")[0];
-                      const tomorrow = new Date(Date.now()+86400000).toISOString().split("T")[0];
-                      const isOverdue  = t.dueDate && t.dueDate < today;
-                      const isDueSoon  = t.dueDate === tomorrow;
-                      const isDueToday = t.dueDate === today;
-                      const dueDateColor = isOverdue?"#FF3B5C":isDueToday?"#FF3B5C":isDueSoon?"#FFB800":"#A855F7";
-                      const dueDateLabel = isOverdue?"⚠️ Overdue":isDueToday?"🔥 Due today":isDueSoon?"⏰ Due tomorrow":t.dueDate?`📅 ${new Date(t.dueDate+"T12:00:00").toLocaleDateString([],{month:"short",day:"numeric"})}`:null;
-                      return (
-                        <div key={t.id} style={{background:T.bgCard,borderRadius:16,padding:"13px 14px",marginBottom:8,border:`1px solid ${isOverdue?"rgba(255,59,92,0.4)":T.border}`,borderLeft:`3px solid ${isOverdue?"#FF3B5C":pr.color}`,animation:`slideUp 0.25s ease ${i*0.04}s both`}}>
-                          {editingTodoId === t.id ? (
-                            <div>
-                              <input autoFocus value={editTodoText} onChange={e=>setEditTodoText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")updateTodo(t.id,editTodoText,editTodoPriority,editTodoDueDate);if(e.key==="Escape")setEditingTodoId(null);}} style={{width:"100%",background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:"1px solid #A855F7",borderRadius:10,padding:"8px 12px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",boxSizing:"border-box",marginBottom:8}}/>
-                              <div style={{display:"flex",gap:6,marginBottom:8}}>
-                                {TODO_PRIORITIES.map(p=>(
-                                  <div key={p.id} onClick={()=>setEditTodoPriority(p.id)} style={{flex:1,padding:"6px 4px",borderRadius:10,cursor:"pointer",fontSize:10,fontWeight:700,textAlign:"center",background:editTodoPriority===p.id?p.color:(isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)"),color:editTodoPriority===p.id?"#fff":T.textMuted,transition:"all 0.15s"}}>{p.label}</div>
-                                ))}
-                              </div>
-                              <input type="date" value={editTodoDueDate} onChange={e=>setEditTodoDueDate(e.target.value)} style={{width:"100%",background:isDark?"rgba(255,255,255,0.07)":"rgba(255,255,255,0.9)",border:`1px solid ${editTodoDueDate?"#A855F7":"rgba(168,85,247,0.3)"}`,borderRadius:10,padding:"8px 12px",fontSize:14,color:T.text,outline:"none",fontFamily:"inherit",boxSizing:"border-box",marginBottom:8}}/>
-                              <div style={{display:"flex",gap:8}}>
-                                <div onClick={()=>updateTodo(t.id,editTodoText,editTodoPriority,editTodoDueDate)} style={{flex:1,background:"#A855F7",borderRadius:10,padding:"10px",textAlign:"center",cursor:"pointer",fontSize:13,fontWeight:800,color:"#fff"}}>✔ Save</div>
-                                <div onClick={()=>setEditingTodoId(null)} style={{flex:1,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.06)",borderRadius:10,padding:"10px",textAlign:"center",cursor:"pointer",fontSize:13,fontWeight:700,color:T.textMuted}}>✕ Cancel</div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div style={{display:"flex",alignItems:"center",gap:12}}>
-                              <div onClick={()=>toggleTodo(t.id,t.done)} style={{width:24,height:24,borderRadius:8,border:`2px solid ${pr.color}`,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,background:"transparent"}}/>
-                              <div style={{flex:1,minWidth:0}} onClick={()=>{setEditingTodoId(t.id);setEditTodoText(t.text);setEditTodoPriority(t.priority||"medium");setEditTodoDueDate(t.dueDate||"");}}>
-                                <div style={{fontSize:14,fontWeight:600,color:T.text,marginBottom:3}}>{t.text}</div>
-                                <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                                  <span style={{fontSize:9,fontWeight:700,color:pr.color}}>{pr.label}</span>
-                                  <span style={{fontSize:11,color:T.textFaint}}>👤 {t.assignee||"Family"}</span>
-                                  {dueDateLabel && <span style={{fontSize:9,fontWeight:700,color:dueDateColor}}>{dueDateLabel}</span>}
-                                </div>
-                              </div>
-                              <div onClick={()=>{setEditingTodoId(t.id);setEditTodoText(t.text);setEditTodoPriority(t.priority||"medium");setEditTodoDueDate(t.dueDate||"");}} style={{fontSize:15,cursor:"pointer",color:"#A855F7",padding:"4px 6px",flexShrink:0}} title="Edit task">✏️</div>
-                              <div onClick={()=>deleteTodo(t.id)} style={{fontSize:16,cursor:"pointer",color:T.textFaint,padding:"4px",flexShrink:0}}>❌</div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                    {done.length > 0 && (
-                      <>
-                        <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,margin:"16px 0 8px 4px"}}>✔ Done ({done.length})</div>
-                        {done.map(t => (
-                          <div key={t.id} style={{display:"flex",alignItems:"center",gap:12,background:isDark?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.03)",borderRadius:16,padding:"12px 14px",marginBottom:8,border:`1px solid ${T.border}`,opacity:0.55}}>
-                            <div onClick={()=>toggleTodo(t.id,t.done)} style={{width:24,height:24,borderRadius:8,background:"#A855F7",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,fontSize:13,color:"#fff",fontWeight:800}}>✔</div>
-                            <div style={{flex:1,minWidth:0}}>
-                              <div style={{fontSize:14,fontWeight:500,color:T.textMuted,textDecoration:"line-through"}}>{t.text}</div>
-                              <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>👤 {t.assignee||"Family"}</div>
-                            </div>
-                            <div onClick={()=>deleteTodo(t.id)} style={{fontSize:16,cursor:"pointer",color:T.textFaint,padding:"4px",flexShrink:0}}>❌</div>
-                          </div>
-                        ))}
-                      </>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-
-          </>
+          <TodoScreen
+            isDark={isDark}
+            items={todoItems}
+            members={familyMembers}
+            assignee={todoAssignee}
+            onAssignee={setTodoAssignee}
+            onAdd={(text, due, priority, who) => addTodo(text, due, priority, who)}
+            onToggle={toggleTodo}
+            onDelete={deleteTodo}
+            onBack={goHome}
+          />
         )}
 
         {/* ─── RESERVATIONS SCREEN ────────────────────────────────────────*/}

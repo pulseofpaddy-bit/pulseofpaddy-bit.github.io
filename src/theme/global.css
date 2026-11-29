@@ -31,6 +31,8 @@ a:focus-visible,
 [title="Back to Home"] { display: none !important; }
 h2[style*="Georgia"] { display: none !important; }
 
+@keyframes pulse-pop { from { transform: scale(0.96); } to { transform: scale(1); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
