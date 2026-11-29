@@ -1,9 +1,9 @@
-const firebaseConfig = {
-  apiKey: "AIzaSyDwWWhfZKBErhf9UnzQm14KOcDbeids-8s",
-  authDomain: "pulse-family.firebaseapp.com",
-  databaseURL: "https://pulse-family-default-rtdb.firebaseio.com",
-  projectId: "pulse-family",
-  storageBucket: "pulse-family.firebasestorage.app",
-  messagingSenderId: "364692962674",
-  appId: "1:364692962674:web:709912c25ecdf7389771eb"
-};
+{
+  "apiKey": "AIzaSyDwWWhfZKBErhf9UnzQm14KOcDbeids-8s",
+  "authDomain": "pulse-family.firebaseapp.com",
+  "databaseURL": "https://pulse-family-default-rtdb.firebaseio.com",
+  "projectId": "pulse-family",
+  "storageBucket": "pulse-family.firebasestorage.app",
+  "messagingSenderId": "364692962674",
+  "appId": "1:364692962674:web:709912c25ecdf7389771eb"
+}
