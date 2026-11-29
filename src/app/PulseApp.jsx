@@ -11,6 +11,15 @@ import { ScreenBoundary } from "../components/ScreenBoundary.jsx";
 import { ToastProvider } from "../components/ui/Toast.jsx";
 import { useVisibleInterval } from "../hooks/useVisibleInterval.js";
 import { mergeFamilyItems } from "../hooks/useFamilyList.js";
+import { MoviesScreen } from "../features/movies/MoviesScreen.jsx";
+import {
+  displayRating,
+  isRecentRelease,
+  movieFitsRegion,
+  theaterCacheKey,
+  theaterQuery,
+  toDisplayMovie,
+} from "../features/movies/regions.js";
 import {
   clearFirebaseSession,
   firebaseEmail,
@@ -64,11 +73,6 @@ const TMDB_API_KEY = "1c89ee56a61436b0a2c976785bb9f694";
 const TMDB_BASE    = "https://api.themoviedb.org/3";
 const TMDB_IMG     = "https://image.tmdb.org/t/p/w500";
 
-const COUNTRY_REGION = {
-  american:"US", indian:"IN", british:"GB",
-  korean:"KR", french:"FR", japanese:"JP",
-};
-
 // Theaters fetched live via geolocation (fetchNearbyTheaters)
 // Static fallback used when geolocation is unavailable
 const FALLBACK_THEATERS = [
@@ -77,8 +81,6 @@ const FALLBACK_THEATERS = [
   {name:"Cinemark Birch Run",      address:"12225 Beyer Rd, Birch Run, MI",     distance:"3.4 mi", website:"https://www.cinemark.com/theatre/cinemark-birch-run"},
   {name:"Regal Ann Arbor 20",      address:"4100 Carpenter Rd, Ypsilanti, MI",  distance:"4.8 mi", website:"https://www.regmovies.com/theaters/regal-ann-arbor/"},
 ];
-const GENERIC_SHOWTIMES = ["12:00 PM","3:30 PM","7:00 PM","10:00 PM"];
-
 const SECOND_COUNTRY_OPTIONS = [
   { key:"IN", label:"India",        flag:"🇮🇳", tz:"Asia/Kolkata",        locale:"en-IN", lat:17.3850, lng:78.4867, city:"Hyderabad" },
 ];
@@ -107,43 +109,6 @@ function genreEmoji(genres=[]) {
   if (g.includes("music"))     return "🎵";
   if (g.includes("western"))   return "🤝 ";
   return "🎬";
-}
-
-function ratingColor(vote) {
-  if (vote >= 8) return "#00C864";
-  if (vote >= 7) return "#FFB800";
-  if (vote >= 6) return "#FF6B35";
-  return "#FF3B5C";
-}
-
-function fmtRuntime(mins) {
-  if (!mins) return "";
-  return `${Math.floor(mins/60)}h ${mins%60}m`;
-}
-
-function tmdbMovieToCard(m, badge="NOW PLAYING", liveTheaters=null) {
-  const genres     = (m.genre_ids||[]).map(id => GENRE_MAP[id]).filter(Boolean);
-  const genreLabel = genres.slice(0,2).join(" · ") || "Drama";
-  const color      = ratingColor(m.vote_average);
-  const emoji      = genreEmoji(genres);
-  // Attach live theaters for the detail view — but don't assign a specific theater to the card
-  const theaterList = (liveTheaters && liveTheaters.length > 0) ? liveTheaters : FALLBACK_THEATERS;
-  const allTheaters = theaterList.map(th => ({
-    ...th,
-    showTimes: th.showTimes || GENERIC_SHOWTIMES,
-  }));
-  const released = m.release_date ? new Date(m.release_date).toLocaleDateString("en-US",{month:"short",day:"numeric"}) : "";
-  return {
-    id: m.id, title: m.title || m.name, genreLabel,
-    rating:  m.vote_average?.toFixed(1) || "N/A",
-    duration: fmtRuntime(m.runtime),
-    badge, color, emoji,
-    released,
-    desc: m.overview || "",
-    poster: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
-    allTheaters,
-    theaterCount: allTheaters.length,
-  };
 }
 
 const OTT_CATEGORIES = [
@@ -278,325 +243,12 @@ function openOTTApp(platform, title, watchLink) {
 
 // ─── DATA ────────────────────────────────────────
 
-function TheaterMovieCard({ movie, index, onTap, T, isDark }) {
-  const [pressed, setPressed] = useState(false);
-  const tsRef = useRef(null);
-  return (
-    <div
-      onClick={()=>onTap(movie)}
-      onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
-      onTouchStart={e=>{tsRef.current={y:e.touches[0].clientY};setPressed(true);}}
-      onTouchMove={e=>{if(tsRef.current&&Math.abs(e.touches[0].clientY-tsRef.current.y)>8){setPressed(false);tsRef.current=null;}}}
-      onTouchEnd={()=>{setPressed(false);tsRef.current=null;}}
-      style={{background:isDark?T.bgCard:"#fff",borderRadius:16,padding:"14px",marginBottom:12,border:isDark?`1px solid ${T.border}`:"1px solid rgba(0,0,0,0.04)",borderLeft:`3px solid ${movie.color}`,boxShadow:isDark?"none":"0 1px 4px rgba(0,0,0,0.06)",cursor:"pointer",transform:pressed?"scale(0.98)":"scale(1)",transition:"all 0.15s ease",animation:`slideUp 0.35s ease ${index*0.06}s both`}}
-    >
-      <div style={{display:"flex",gap:12,alignItems:"flex-start"}}>
-        {/* Movie Poster */}
-        <div style={{width:60,height:80,borderRadius:10,background:`${movie.color}15`,border:`1px solid ${movie.color}30`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,flexShrink:0,overflow:"hidden"}}>
-          {movie.poster
-            ? <img src={movie.poster} alt={movie.title} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:10}} />
-            : movie.emoji}
-        </div>
-        <div style={{flex:1,minWidth:0}}>
-          {/* Badge + Rating row */}
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:4}}>
-            <span style={{fontSize:9,fontWeight:800,letterSpacing:"0.08em",color:movie.color,background:`${movie.color}18`,padding:"3px 8px",borderRadius:20,textTransform:"uppercase"}}>{movie.badge}</span>
-            <div style={{display:"flex",alignItems:"center",gap:3}}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" strokeWidth="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              <span style={{fontSize:13,fontWeight:800,color:T.text}}>{movie.rating}</span>
-            </div>
-          </div>
-          {/* Title */}
-          <h3 style={{margin:"0 0 3px",fontSize:15,fontWeight:800,color:T.text,letterSpacing:"-0.01em",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{movie.title}</h3>
-          {/* Genre + Duration */}
-          <p style={{margin:"0 0 5px",fontSize:11,color:T.textMuted}}>{movie.genreLabel || movie.genre} · {movie.duration}</p>
-          {/* Release date + Theaters count */}
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-            {movie.released && <span style={{fontSize:10,color:T.textFaint}}>Released {movie.released}</span>}
-            {movie.theaterCount > 0 && (
-              <span style={{fontSize:9,fontWeight:700,color:movie.color,background:`${movie.color}12`,padding:"2px 8px",borderRadius:10}}>{movie.theaterCount} theaters nearby</span>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function OTTMovieCard({ movie, index, onTap, T, isDark }) {
-  const [pressed, setPressed] = useState(false);
-  const pColor = PLATFORM_COLORS[movie.platform] || "#888";
-  const tsRef = useRef(null);
-  return (
-    <div
-      onClick={()=>onTap(movie)}
-      onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
-      onTouchStart={e=>{tsRef.current={y:e.touches[0].clientY};setPressed(true);}}
-      onTouchMove={e=>{if(tsRef.current&&Math.abs(e.touches[0].clientY-tsRef.current.y)>8){setPressed(false);tsRef.current=null;}}}
-      onTouchEnd={()=>{setPressed(false);tsRef.current=null;}}
-      style={{background:isDark?T.bgCard:"#fff",borderRadius:16,padding:"14px",marginBottom:12,border:isDark?`1px solid ${T.border}`:"1px solid rgba(0,0,0,0.04)",borderLeft:`3px solid ${pColor}`,boxShadow:isDark?"none":"0 1px 4px rgba(0,0,0,0.06)",cursor:"pointer",transform:pressed?"scale(0.98)":"scale(1)",transition:"all 0.15s ease",animation:`slideUp 0.35s ease ${index*0.06}s both`}}
-    >
-      <div style={{display:"flex",gap:12,alignItems:"flex-start"}}>
-        <div style={{width:60,height:80,borderRadius:10,background:`${pColor}15`,border:`1px solid ${pColor}30`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,flexShrink:0,overflow:"hidden"}}>
-          {movie.poster
-            ? <img src={movie.poster} alt={movie.title} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:10}} />
-            : movie.emoji}
-        </div>
-        <div style={{flex:1,minWidth:0}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:4}}>
-            <span style={{fontSize:9,fontWeight:800,letterSpacing:"0.08em",color:pColor,background:`${pColor}18`,padding:"3px 8px",borderRadius:20,textTransform:"uppercase",display:"flex",alignItems:"center",gap:3}}>
-              {movie.platform}
-              {movie.hasRealProvider && <span style={{fontSize:8,color:"#10B981"}} title="Confirmed on this platform">✔</span>}
-            </span>
-            <div style={{display:"flex",alignItems:"center",gap:3}}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="#FACC15" stroke="#FACC15" strokeWidth="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              <span style={{fontSize:13,fontWeight:800,color:T.text}}>{movie.rating}</span>
-            </div>
-          </div>
-          <h3 style={{margin:"0 0 3px",fontSize:15,fontWeight:800,color:T.text,letterSpacing:"-0.01em",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{movie.title}</h3>
-          <p style={{margin:"0 0 5px",fontSize:11,color:T.textMuted}}>{movie.genreLabel || movie.genre} · {movie.duration}</p>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-            <span style={{fontSize:10,color:T.textFaint}}>Released {movie.released}</span>
-            <span style={{fontSize:9,fontWeight:800,color:movie.color||pColor,background:`${movie.color||pColor}18`,padding:"2px 8px",borderRadius:20,textTransform:"uppercase",letterSpacing:"0.08em"}}>{movie.badge}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const THEATER_LINKS = {
-  "Emagine Canton": {
-    app: "emagine://",
-    appStore: "https://apps.apple.com/us/app/emagine-entertainment/id1492652710",
-    playStore: "https://play.google.com/store/apps/details?id=com.emagine.entertainment",
-    web: "https://www.emagine-entertainment.com/theatres/emagine-canton/",
-  },
-  "AMC Star Great Lakes 25": {
-    app: "amctheatres://",
-    appStore: "https://apps.apple.com/us/app/amc-theatres/id378020081",
-    playStore: "https://play.google.com/store/apps/details?id=com.amctheatres.android",
-    web: "https://www.amctheatres.com/movie-theatres/detroit/amc-star-great-lakes-25",
-  },
-  "Cinemark Birch Run": {
-    app: "cinemark://",
-    appStore: "https://apps.apple.com/us/app/cinemark-movies-theaters/id832138101",
-    playStore: "https://play.google.com/store/apps/details?id=com.cinemark.mobile",
-    web: "https://www.cinemark.com/theatre/cinemark-birch-run",
-  },
-  "Regal Ann Arbor 20": {
-    app: "regmovies://",
-    appStore: "https://apps.apple.com/us/app/regal-movies/id393244540",
-    playStore: "https://play.google.com/store/apps/details?id=com.regal.android",
-    web: "https://www.regmovies.com/theaters/regal-ann-arbor/",
-  },
-};
-
-function openTheater(theaterName, preferApp) {
-  const links = THEATER_LINKS[theaterName];
-  if (!links) return;
-  if (preferApp && links.app) {
-    // Try to open the app; fall back to web after a short delay if app not installed
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-    const isAndroid = /Android/i.test(navigator.userAgent || "");
-    const storeUrl = isIOS ? links.appStore : (isAndroid ? links.playStore : links.web);
-    const t = Date.now();
-    window.location.href = links.app;
-    setTimeout(() => {
-      if (Date.now() - t < 2000) {
-        // App didn't open — go to store or web
-        window.open(storeUrl || links.web, "_blank");
-      }
-    }, 1200);
-  } else {
-    window.open(links.web, "_blank");
-  }
-}
-
-function MovieDetailModal({ movie, onClose, isOTT, T, isDark }) {
-  const [booking, setBooking] = useState(null);
-  const color = isOTT ? (PLATFORM_COLORS[movie.platform] || "#888") : movie.color;
-  const theaters = movie.allTheaters || (movie.theater ? [{name:movie.theater,address:"",distance:movie.distance,showTimes:movie.showTimes}] : []);
-
-  const webHref = booking ? ((THEATER_LINKS[booking.theater] || {}).web || "#") : "#";
-
-  return (
-    <div style={{position:"absolute",inset:0,zIndex:200,background:T.bg,borderRadius:"inherit",animation:"slideInUp 0.3s cubic-bezier(0.34,1.56,0.64,1)",overflowY:"auto",display:"flex",flexDirection:"column"}}>
-
-      {/* Booking bottom sheet — stays inside phone shell */}
-      {booking && (
-        <div style={{position:"absolute",inset:0,zIndex:999,display:"flex",flexDirection:"column",justifyContent:"flex-end",background:"rgba(0,0,0,0.6)",backdropFilter:"blur(4px)"}} onClick={()=>setBooking(null)}>
-          <div style={{background:isDark?"#13151A":"#ffffff",borderRadius:"24px 24px 0 0",padding:"20px 20px 32px",border:`1px solid ${T.border}`}} onClick={e=>e.stopPropagation()}>
-            {/* Handle */}
-            <div style={{width:36,height:4,background:isDark?"rgba(255,255,255,0.2)":"rgba(0,0,0,0.15)",borderRadius:2,margin:"0 auto 18px"}}/>
-            {/* Info */}
-            <div style={{fontSize:10,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,marginBottom:5}}>Book your ticket</div>
-            <div style={{fontSize:18,fontWeight:800,color:T.text,marginBottom:3}}>{movie.title}</div>
-            <div style={{fontSize:13,color:color,fontWeight:700,marginBottom:2}}>{booking.theater}</div>
-            <div style={{fontSize:13,color:T.textMuted,marginBottom:20}}>Today · {booking.time}</div>
-            {/* ─── CTA ────────────────────────────────────────s */}
-            {(() => {
-              const links = THEATER_LINKS[booking.theater] || {};
-              const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-              const isAndroid = /Android/i.test(navigator.userAgent || "");
-              const hasApp = !!links.app;
-              const bookingWebUrl = booking.website || links.web || "";
-              const bookingMapsUrl = booking.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.theater)}`;
-              const ticketSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(booking.theater + " " + movie.title + " tickets")}`;
-              return (
-                <>
-                  {hasApp && (
-                    <div onClick={()=>openTheater(booking.theater, true)} style={{background:`linear-gradient(135deg,${color},${color}cc)`,borderRadius:16,padding:"16px",textAlign:"center",marginBottom:10,cursor:"pointer"}}>
-                      <div style={{fontSize:15,fontWeight:800,color:"#ffffff"}}>📍± Open in {booking.theater.split(" ")[0]} App</div>
-                      <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginTop:3}}>Opens app · falls back to App Store if not installed</div>
-                    </div>
-                  )}
-                  {bookingWebUrl ? (
-                    <a href={bookingWebUrl} target="_blank" rel="noopener noreferrer" style={{display:"block",textDecoration:"none",marginBottom:10}}>
-                      <div style={{background:hasApp?(isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)"):`linear-gradient(135deg,${color},${color}cc)`,borderRadius:16,padding:"14px",textAlign:"center",border:hasApp?`1px solid ${T.border}`:"none"}}>
-                        <div style={{fontSize:14,fontWeight:700,color:hasApp?T.text:"#fff"}}>🎟️ Buy Tickets — {booking.theater.split(" ")[0]}</div>
-                      </div>
-                    </a>
-                  ) : (
-                    <a href={ticketSearchUrl} target="_blank" rel="noopener noreferrer" style={{display:"block",textDecoration:"none",marginBottom:10}}>
-                      <div style={{background:`linear-gradient(135deg,${color},${color}cc)`,borderRadius:16,padding:"14px",textAlign:"center"}}>
-                        <div style={{fontSize:14,fontWeight:700,color:"#fff"}}>🎟️ Search Tickets on Google</div>
-                      </div>
-                    </a>
-                  )}
-                  <a href={bookingMapsUrl} target="_blank" rel="noopener noreferrer" style={{display:"block",textDecoration:"none",marginBottom:10}}>
-                    <div style={{background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)",borderRadius:16,padding:"12px",textAlign:"center",border:`1px solid ${T.border}`}}>
-                      <div style={{fontSize:13,fontWeight:700,color:T.text}}>📍 Get Directions</div>
-                    </div>
-                  </a>
-                </>
-              );
-            })()}
-            <div onClick={()=>setBooking(null)} style={{textAlign:"center",padding:"10px",cursor:"pointer",fontSize:14,color:T.textFaint,fontWeight:600}}>Cancel</div>
-          </div>
-        </div>
-      )}
-      <div style={{position:"sticky",top:0,background:T.bg,padding:"16px 20px 10px",zIndex:10,borderBottom:`1px solid ${T.border}`}}>
-        <button onClick={onClose} style={{background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",border:"none",borderRadius:24,color:T.textMuted,padding:"8px 16px 8px 12px",cursor:"pointer",fontSize:14,fontWeight:700,display:"flex",alignItems:"center",gap:4}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
-      </div>
-      <div style={{padding:"20px 20px 40px"}}>
-        {/* Header */}
-        <div style={{display:"flex",gap:16,alignItems:"flex-start",marginBottom:18}}>
-          <div style={{width:80,height:110,borderRadius:14,background:`${color}15`,border:`1px solid ${color}30`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,flexShrink:0,overflow:"hidden"}}>
-            {movie.poster
-              ? <img src={movie.poster} alt={movie.title} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:14}} />
-              : movie.emoji}
-          </div>
-          <div style={{flex:1}}>
-            <div style={{display:"flex",gap:7,marginBottom:8,flexWrap:"wrap",alignItems:"center"}}>
-              {isOTT
-                ? <span style={{fontSize:10,fontWeight:800,color:color,background:`${color}20`,padding:"3px 10px",borderRadius:20,letterSpacing:"0.08em",textTransform:"uppercase"}}>{movie.platform}</span>
-                : <span style={{fontSize:10,fontWeight:800,color:color,background:`${color}20`,padding:"3px 10px",borderRadius:20,letterSpacing:"0.08em",textTransform:"uppercase"}}>{movie.badge}</span>
-              }
-              <span style={{fontSize:12,color:isDark?"#FFD700":"#B8860B",fontWeight:700}}>⭐ {movie.rating}</span>
-            </div>
-            <h1 style={{fontSize:20,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",marginBottom:5,letterSpacing:"-0.02em",lineHeight:1.2}}>{movie.title}</h1>
-            <p style={{fontSize:12,color:T.textMuted}}>{movie.genreLabel || movie.genre} · {movie.duration}</p>
-          </div>
-        </div>
-
-        <p style={{fontSize:14,lineHeight:1.75,color:T.textSub,marginBottom:22,paddingBottom:18,borderBottom:`1px solid ${T.border}`}}>{movie.desc}</p>
-
-        {/* All Theaters */}
-        {!isOTT && theaters.length > 0 && (
-          <div>
-            <div style={{fontSize:11,color:T.textMuted,marginBottom:14,letterSpacing:"0.07em",textTransform:"uppercase",fontWeight:700}}>
-              🎭 Theaters &amp; Showtimes Near You
-            </div>
-            {theaters.map((th, ti) => {
-              const knownLinks = THEATER_LINKS[th.name] || {};
-              const hasKnownSite = !!knownLinks.web;
-              const theaterWebUrl = knownLinks.web || th.website || "";
-              const mapsUrl = th.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(th.name + " " + (th.address||"movie theater"))}`;
-              return (
-                <div key={ti} style={{marginBottom:16,background:isDark?"rgba(255,255,255,0.04)":"rgba(0,0,0,0.03)",borderRadius:18,border:`1px solid ${T.border}`,boxShadow:isDark?"none":"0 1px 6px rgba(0,0,0,0.05)",overflow:"hidden"}}>
-                  {/* Theater header */}
-                  <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:3}}>
-                      <div
-                        onClick={()=>{ if(hasKnownSite) openTheater(th.name, false); else window.open(mapsUrl,"_blank"); }}
-                        style={{fontSize:14,fontWeight:800,color:T.text,cursor:"pointer",textDecoration:"underline",textDecorationColor:`${color}60`,textUnderlineOffset:3}}>
-                        {th.name} ↗
-                      </div>
-                      <div style={{fontSize:11,fontWeight:700,color:color,background:`${color}18`,padding:"3px 9px",borderRadius:10}}>{th.distance}</div>
-                    </div>
-                    {th.address && <div style={{fontSize:11,color:T.textMuted,marginBottom:6}}>{th.address}</div>}
-                    {/* Quick action buttons */}
-                    <div style={{display:"flex",gap:6,marginTop:4}}>
-                      <a href={mapsUrl} target="_blank" rel="noopener noreferrer" style={{textDecoration:"none",fontSize:10,fontWeight:700,color:"#fff",background:"linear-gradient(135deg,#FF6B35,#FF3B5C)",borderRadius:8,padding:"4px 10px"}}>
-                        📍 Directions
-                      </a>
-                      {theaterWebUrl ? (
-                        <a href={theaterWebUrl} target="_blank" rel="noopener noreferrer" style={{textDecoration:"none",fontSize:10,fontWeight:700,color:T.text,background:T.bgInput,border:`1px solid ${T.borderStrong}`,borderRadius:8,padding:"4px 10px"}}>
-                          🎟️ Tickets
-                        </a>
-                      ) : (
-                        <a href={`https://www.google.com/search?q=${encodeURIComponent(th.name+" movie showtimes")}`} target="_blank" rel="noopener noreferrer" style={{textDecoration:"none",fontSize:10,fontWeight:700,color:T.text,background:T.bgInput,border:`1px solid ${T.borderStrong}`,borderRadius:8,padding:"4px 10px"}}>
-                          🎟️ Showtimes
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                  {/* Showtimes */}
-                  <div style={{padding:"12px 16px"}}>
-                    <div style={{fontSize:10,color:T.textFaint,marginBottom:8,fontWeight:600}}>ESTIMATED SHOWTIMES · Tap to book</div>
-                    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                      {(th.showTimes||GENERIC_SHOWTIMES).map((t, si) => (
-                        <div key={si}
-                          onClick={()=>setBooking({theater:th.name, time:t, mapsUrl, website:theaterWebUrl})}
-                          style={{
-                            background:isDark?`${color}15`:`${color}22`,
-                            border:`1px solid ${color}80`,
-                            borderRadius:10, padding:"8px 13px", cursor:"pointer",
-                            transition:"all 0.15s ease",
-                          }}>
-                          <div style={{fontSize:13,fontWeight:700,color:isDark?"#ffffff":"#111111"}}>{t}</div>
-                          <div style={{fontSize:9,color:isDark?`${color}99`:color,marginTop:1,fontWeight:600}}>TAP TO BOOK</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {isOTT && (() => {
-          const watchUrl = movie.watchLink || platformSearchUrl(movie.platform, movie.title);
-          const appLinks = OTT_APP_LINKS[movie.platform];
-          return (
-            <div>
-              <div onClick={()=>openOTTApp(movie.platform, movie.title, watchUrl)}
-                style={{width:"100%",padding:"16px",background:`linear-gradient(135deg,${color},${color}cc)`,borderRadius:16,color:"#fff",fontSize:15,fontWeight:800,textAlign:"center",cursor:"pointer",marginBottom:appLinks?8:0}}>
-                ▶ Watch on {movie.platform}
-              </div>
-              {appLinks && (
-                <a href={watchUrl} target="_blank" rel="noopener noreferrer" style={{display:"block",textDecoration:"none"}}>
-                  <div style={{width:"100%",padding:"12px",background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.04)",border:`1px solid ${T.border}`,borderRadius:12,color:T.textMuted,fontSize:12,fontWeight:600,textAlign:"center",cursor:"pointer"}}>
-                    Open in browser instead
-                  </div>
-                </a>
-              )}
-            </div>
-          );
-        })()}
-      </div>
-    </div>
-  );
-}
-
-
 // ─── MAIN APP ────────────────────────────────────────
 
 export default function PulseApp() {
   const [mainTab, setMainTab] = useState(null);
   const [movieTab, setMovieTab] = useState(null);
+  const [movieNav, setMovieNav] = useState({ view: "landing" });
 
   // ─── FAMILY WORKSPACE AUTH STATE ────────────────────────────────────────
   const [fwUser, setFwUser]               = useState(() => { try { return JSON.parse(localStorage.getItem("pulse_fw_user")||"null"); } catch { return null; } });
@@ -765,12 +417,12 @@ export default function PulseApp() {
   const [editName, setEditName] = useState("");
   const [reminderWindow, setReminderWindow] = useState(() => localStorage.getItem("pulse_reminder_window") || "1 Day");
   const [notifSound, setNotifSound] = useState(() => localStorage.getItem("pulse_notif_sound") || "Heartbeat Pulse");
-  const [theaterCountry, setTheaterCountry] = useState("american");
   const [ottCategory, setOttCategory] = useState("global");
   // Nearby theaters (live via geolocation)
   const [nearbyTheaters, setNearbyTheaters]       = useState([]);
   const nearbyTheatersRef = useRef([]);
   const [theaterGeoLoading, setTheaterGeoLoading] = useState(false);
+  const [geoNonce, setGeoNonce] = useState(0);
   const [theaterGeoError, setTheaterGeoError]     = useState(null);
   const [theaterCity, setTheaterCity]             = useState(null);
   const [theaterCoords, setTheaterCoords]         = useState(null);
@@ -781,21 +433,14 @@ export default function PulseApp() {
   const [tmdbError, setTmdbError]           = useState({});
   const TMDB_NO_KEY = TMDB_API_KEY === "YOUR_TMDB_API_KEY";
 
-  async function fetchTheaterMovies(country) {
-    if (tmdbTheater[country]) return;
-    setTmdbLoading(p => ({...p, [country]:true}));
+  async function fetchTheaterMovies(regionId, countryCode, force) {
+    const key = theaterCacheKey(regionId, countryCode);
+    const query = theaterQuery(regionId, countryCode);
+    if (!key || !query || TMDB_NO_KEY) return;
+    if (!force && tmdbTheater[key]) return;
+    setTmdbLoading(p => ({...p, [key]: true}));
+    setTmdbError(p => ({...p, [key]: false}));
     try {
-      const LANG_MAP = {
-        american: null,
-        british: ["en"],
-        french: ["fr"],
-        indian: ["hi","te","ta","ml","kn"],
-        korean: ["ko"], japanese: ["ja"],
-      };
-      const langs  = LANG_MAP[country];
-      const region = COUNTRY_REGION[country] || "US";
-
-      // Try direct first, fall back to CORS proxy
       const tryFetch = async (url) => {
         try {
           const r = await fetch(url);
@@ -805,70 +450,62 @@ export default function PulseApp() {
         if (r2.ok) return r2.json();
         throw new Error("failed");
       };
-
-      // Only American uses now_playing; all others use discover with language + region filter
-      const useNowPlaying = country === "american";
-      // For discover, filter to movies released in the last 6 months to keep results current
-      const sixMonthsAgo = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-
-      let results = [];
-      if (useNowPlaying) {
-        // American — now_playing in US region
-        const data = await tryFetch(`${TMDB_BASE}/movie/now_playing?api_key=${TMDB_API_KEY}&region=US&language=en-US&page=1`);
-        results = data.results || [];
-      } else if (country === "british") {
-        // British — English language movies from GB region, sorted by popularity
-        const data = await tryFetch(`${TMDB_BASE}/discover/movie?api_key=${TMDB_API_KEY}&region=GB&with_original_language=en&sort_by=popularity.desc&primary_release_date.gte=${sixMonthsAgo}&with_release_type=3|2&page=1`);
-        const gbResults = (data.results || []);
-        // Also fetch now_playing in GB and merge for broader coverage
-        let nowPlaying = [];
+      const seen = new Map();
+      let anyResponse = false;
+      const add = async (url, source) => {
         try {
-          const np = await tryFetch(`${TMDB_BASE}/movie/now_playing?api_key=${TMDB_API_KEY}&region=GB&language=en-US&page=1`);
-          nowPlaying = (np.results || []);
+          const data = await tryFetch(url);
+          anyResponse = true;
+          for (const movie of data.results || []) {
+            if (!movieFitsRegion(movie, regionId, countryCode)) continue;
+            const prev = seen.get(movie.id);
+            if (!prev) seen.set(movie.id, { ...movie, _source: source });
+            else if (source === "now_playing") prev._source = "now_playing";
+          }
         } catch {}
-        // Merge: prioritize GB-specific, then supplement with now_playing
-        const seen = new Set();
-        for (const m of gbResults) { seen.add(m.id); results.push(m); }
-        for (const m of nowPlaying) { if (!seen.has(m.id)) { seen.add(m.id); results.push(m); } }
-      } else if (langs.length === 1) {
-        // French, Korean, Japanese — single language with region filter
-        const data = await tryFetch(`${TMDB_BASE}/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=${langs[0]}&region=${region}&sort_by=popularity.desc&primary_release_date.gte=${sixMonthsAgo}&page=1`);
-        results = data.results || [];
-      } else if (langs.length === 1) {
-        // Korean, Japanese — single language
-        const data = await tryFetch(`${TMDB_BASE}/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=${langs[0]}&sort_by=popularity.desc&primary_release_date.gte=${sixMonthsAgo}&page=1`);
-        results = data.results || [];
-      } else {
-        // Indian — multiple languages
-        const fetches = await Promise.all(langs.map(lang =>
-          tryFetch(`${TMDB_BASE}/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=${lang}&sort_by=popularity.desc&primary_release_date.gte=${sixMonthsAgo}&page=1`)
-            .then(d => d.results || []).catch(() => [])
-        ));
-        const seen = new Set();
-        for (const batch of fetches)
-          for (const m of batch)
-            if (!seen.has(m.id)) { seen.add(m.id); results.push(m); }
-        results.sort((a,b) => (b.popularity||0) - (a.popularity||0));
+      };
+      const region = query.region;
+      await add(`${TMDB_BASE}/movie/now_playing?api_key=${TMDB_API_KEY}&region=${region}&language=en-US&page=1`, "now_playing");
+      await add(`${TMDB_BASE}/movie/upcoming?api_key=${TMDB_API_KEY}&region=${region}&language=en-US&page=1`, "upcoming");
+      if (seen.size < 8) {
+        const since = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const until = new Date(Date.now() + 120 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        for (const lang of query.languages) {
+          await add(
+            `${TMDB_BASE}/discover/movie?api_key=${TMDB_API_KEY}&region=${region}&with_original_language=${lang}&sort_by=primary_release_date.desc&primary_release_date.gte=${since}&primary_release_date.lte=${until}&with_release_type=2|3&page=1`,
+            "discover"
+          );
+        }
       }
-
-      const top = results.slice(0, 12);
-      const detailed = await Promise.all(top.map(async m => {
+      if (!anyResponse) throw new Error("failed");
+      const top = [...seen.values()].slice(0, 18);
+      const detailed = await Promise.all(top.map(async (movie) => {
         try {
-          const d = await tryFetch(`${TMDB_BASE}/movie/${m.id}?api_key=${TMDB_API_KEY}&language=en-US`);
-          return { ...m, runtime: d.runtime, genres: d.genres };
-        } catch { return m; }
+          const extra = await tryFetch(`${TMDB_BASE}/movie/${movie.id}?api_key=${TMDB_API_KEY}&language=en-US`);
+          return { ...movie, runtime: extra.runtime, genres: extra.genres, backdrop_path: movie.backdrop_path || extra.backdrop_path };
+        } catch { return movie; }
       }));
-      // Use appropriate badge: NOW PLAYING for now_playing endpoint, IN THEATERS for discover
-      const badge = useNowPlaying ? "NOW PLAYING" : "IN THEATERS";
-      setTmdbTheater(p => ({...p, [country]: detailed.map(m => tmdbMovieToCard(m, badge, nearbyTheatersRef.current))}));
-    } catch(e) {
-      setTmdbError(p => ({...p, [country]: true}));
+      const places = (nearbyTheatersRef.current || []).map((theater) => ({
+        name: theater.name,
+        address: theater.address,
+        distance: theater.distance,
+        website: theater.website,
+        mapsUrl: theater.mapsUrl,
+        phone: theater.phone,
+      }));
+      const cards = detailed.map((movie) => ({
+        ...toDisplayMovie(movie, movie._source),
+        theaters: places,
+      }));
+      setTmdbTheater(p => ({...p, [key]: cards}));
+    } catch (e) {
+      setTmdbError(p => ({...p, [key]: true}));
     }
-    setTmdbLoading(p => ({...p, [country]:false}));
+    setTmdbLoading(p => ({...p, [key]: false}));
   }
 
-  async function fetchOTTMovies(category) {
-    if (tmdbOTT[category]?.length > 0) return;
+  async function fetchOTTMovies(category, force) {
+    if (!force && tmdbOTT[category]?.length > 0) return;
     setTmdbLoading(p => ({...p, [`ott_${category}`]:true}));
     try {
       // ─── Known provider IDs on TMDb (JustWatch) ────────────────────────────────────────
@@ -980,12 +617,16 @@ export default function PulseApp() {
           const released = m.release_date ? new Date(m.release_date).toLocaleDateString("en-US",{month:"short",day:"numeric"}) : "";
           return {
             id: m.id, title: m.title || m.name,
-            platform, genre: genres.slice(0,2).join(" · ") || "Drama",
-            rating: m.vote_average?.toFixed(1) || "N/A",
-            duration: "", badge: m.release_date && (new Date() - new Date(m.release_date)) < 60*24*60*60*1000 ? "🆕 NEW" : i < 6 ? "TOP 10" : "NEW",
+            platform, genres: genres.slice(0,2).join(" · "),
+            genre: genres.slice(0,2).join(" · "),
+            rating: displayRating(m.vote_average, m.vote_count),
+            year: (m.release_date || "").slice(0, 4),
+            badge: isRecentRelease(m.release_date) ? "New" : "",
             color, emoji: genreEmoji(genres), released,
+            overview: m.overview || "",
             desc: m.overview || "",
             poster: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
+            backdrop: m.backdrop_path ? `https://image.tmdb.org/t/p/w780${m.backdrop_path}` : null,
             watchLink: pInfo.watchLink,
             hasRealProvider: true,
           };
@@ -1033,12 +674,16 @@ export default function PulseApp() {
         const watchLink = pInfo.watchLink || platformSearchUrl(platform, m.title || m.name);
         return {
           id: m.id, title: m.title || m.name,
-          platform, genre: genres.slice(0,2).join(" · ") || "Drama",
-          rating: m.vote_average?.toFixed(1) || "N/A",
-          duration: "", badge: i < 10 ? "TOP 10" : "NEW",
+          platform, genres: genres.slice(0,2).join(" · "),
+          genre: genres.slice(0,2).join(" · "),
+          rating: displayRating(m.vote_average, m.vote_count),
+          year: (m.release_date || "").slice(0, 4),
+          badge: isRecentRelease(m.release_date) ? "New" : "",
           color, emoji: genreEmoji(genres), released,
+          overview: m.overview || "",
           desc: m.overview || "",
           poster: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
+          backdrop: m.backdrop_path ? `https://image.tmdb.org/t/p/w780${m.backdrop_path}` : null,
           watchLink,
           hasRealProvider: true,
         };
@@ -1117,8 +762,7 @@ export default function PulseApp() {
           mapsUrl,
           lat: el.lat,
           lng: el.lon,
-          showTimes: GENERIC_SHOWTIMES,
-        };
+                  };
       });
       parsed.sort((a,b) => a.distanceMi - b.distanceMi);
       const theaters = parsed.slice(0, 15);
@@ -1173,11 +817,11 @@ export default function PulseApp() {
         fetchNearbyTheatersRef.current(def.lat, def.lng);
       }
     }
-  }, [mainTab, movieTab]);
+  }, [mainTab, movieTab, geoNonce]);
 
   useEffect(() => {
-    if (mainTab === "movies" && movieTab === "theater") fetchTheaterMovies(theaterCountry);
-  }, [mainTab, movieTab, theaterCountry]);
+    if (mainTab === "movies" && movieNav.view === "list") fetchTheaterMovies(movieNav.region, movieNav.country);
+  }, [mainTab, movieNav.view, movieNav.region, movieNav.country, tmdbTheater]);
 
   useEffect(() => {
     if (mainTab === "movies" && movieTab === "ott") fetchOTTMovies(ottCategory);
@@ -1272,7 +916,60 @@ export default function PulseApp() {
   function goHome() {
     setMainTab(null);
     setMovieTab(null);
+    setMovieNav({ view: "landing" });
     setSelectedMovie(null);
+  }
+
+  function syncMovieTab(next) {
+    if (next.view === "ott" || (next.view === "detail" && next.section === "ott")) setMovieTab("ott");
+    else if (next.view === "landing") setMovieTab(null);
+    else setMovieTab("theater");
+  }
+
+  function openMovieNav(next) {
+    const state = { pulseMovies: next };
+    window.history.pushState(state, "");
+    setMovieNav(next);
+    syncMovieTab(next);
+  }
+
+  function openMainTab(tab) {
+    if (tab === "movies") {
+      const landing = { view: "landing" };
+      window.history.pushState({ pulseMovies: landing }, "");
+      setMovieNav(landing);
+      setMovieTab(null);
+      setSelectedMovie(null);
+    }
+    setMainTab(tab);
+  }
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = window.history.state?.pulseMovies;
+      if (next) {
+        setMovieNav(next);
+        syncMovieTab(next);
+        setMainTab("movies");
+        return;
+      }
+      setMainTab((current) => {
+        if (current === "movies") {
+          setMovieNav({ view: "landing" });
+          setMovieTab(null);
+          setSelectedMovie(null);
+          return null;
+        }
+        return current;
+      });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function movieBack() {
+    if (window.history.state?.pulseMovies) window.history.back();
+    else goHome();
   }
 
   // Helper: strip meta entries (no email) from members array before setting state
@@ -4448,194 +4145,47 @@ export default function PulseApp() {
           <>
             <HomeScreen
               isDark={isDark}
-              onOpen={setMainTab}
+              onOpen={openMainTab}
               onTheme={setThemeOverride}
               secondCountry={secondCountry}
               homeWeather={homeWeather}
               awayWeather={hydWeather}
               me={(fwMembers||[]).find(m=>m.email===fwUser?.email)}
             />
-            <BottomNav active={mainTab} onChange={setMainTab} isDark={isDark} />
+            <BottomNav active={mainTab} onChange={openMainTab} isDark={isDark} />
           </>
         )}
 
-        {/* ─── MOVIES SECTION ────────────────────────────────────────*/}
         {mainTab === "movies" && (
-          <>
-            {/* Header */}
-            <div style={{padding:"14px 16px 0",flexShrink:0}}>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0}} title="Back to Home">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.text} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-                </div>
-                <h2 style={{fontSize:18,fontWeight:900,color:T.text,letterSpacing:"-0.02em",margin:0}}>Movies</h2>
-                <div style={{width:36}}/>
-              </div>
-              {/* Theater / OTT toggle */}
-              <div style={{display:"flex",gap:0,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:12,padding:3,marginBottom:8}}>
-                <button onClick={()=>setMovieTab("theater")}
-                  style={{flex:1,padding:"10px 0",borderRadius:10,border:"none",cursor:"pointer",
-                    background:movieTab==="theater"?(isDark?"rgba(255,255,255,0.12)":"#fff"):"transparent",
-                    boxShadow:movieTab==="theater"&&!isDark?"0 1px 3px rgba(0,0,0,0.1)":"none",
-                    color:movieTab==="theater"?T.text:T.textMuted,fontWeight:movieTab==="theater"?800:500,fontSize:13,
-                    transition:"all 0.2s ease",WebkitTapHighlightColor:"transparent"}}>
-                  Theater
-                </button>
-                <button onClick={()=>setMovieTab("ott")}
-                  style={{flex:1,padding:"10px 0",borderRadius:10,border:"none",cursor:"pointer",
-                    background:movieTab==="ott"?(isDark?"rgba(255,255,255,0.12)":"#fff"):"transparent",
-                    boxShadow:movieTab==="ott"&&!isDark?"0 1px 3px rgba(0,0,0,0.1)":"none",
-                    color:movieTab==="ott"?T.text:T.textMuted,fontWeight:movieTab==="ott"?800:500,fontSize:13,
-                    transition:"all 0.2s ease",WebkitTapHighlightColor:"transparent"}}>
-                  OTT
-                </button>
-              </div>
-            </div>
-
-            <div style={{flex:1,overflowY:"auto",padding:"10px 16px 100px",WebkitOverflowScrolling:"touch"}}>
-              {movieTab === null && (
-                <div style={{textAlign:"center",paddingTop:50,animation:"fadeIn 0.4s ease"}}>
-                  <div style={{fontSize:52,marginBottom:16}}>🎬</div>
-                  <p style={{fontSize:15,color:T.textMuted,lineHeight:1.7}}>Choose <span style={{color:"#FF6B35",fontWeight:700}}>Theater</span> for movies<br/>near you, or <span style={{color:"#7C3AED",fontWeight:700}}>OTT</span> for<br/>streaming releases.</p>
-                </div>
-              )}
-              {movieTab === "theater" && (
-                <>
-                  {/* Location + Country pills */}
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                    <div style={{display:"flex",alignItems:"center",gap:5}}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                      <span style={{fontSize:11,fontWeight:700,color:T.textMuted}}>{theaterCity || "Detecting…"}</span>
-                      {theaterGeoLoading && <span style={{fontSize:9,color:"#FF6B35",fontWeight:700}}>Locating…</span>}
-                      {!theaterGeoLoading && nearbyTheaters.length > 0 && <span style={{fontSize:9,color:"#22C55E",fontWeight:600}}>{nearbyTheaters.length} theaters</span>}
-                    </div>
-                    <div onClick={()=>{setNearbyTheaters([]);setTheaterCoords(null);setTheaterCity(null);setTheaterGeoError(null);setTmdbTheater({});}}
-                      style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:30,height:30,borderRadius:15,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)"}}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                    </div>
-                  </div>
-
-                  {/* Country filter pills */}
-                  <div style={{display:"flex",gap:8,overflowX:"auto",marginBottom:14,paddingBottom:4,WebkitOverflowScrolling:"touch",scrollbarWidth:"none"}}>
-                    {[
-                      {id:"american",label:"American",flag:"US"},
-                      {id:"indian",  label:"Indian",  flag:"IN"},
-                      {id:"british", label:"British", flag:"GB"},
-                      {id:"korean",  label:"Korean",  flag:"KR"},
-                      {id:"french",  label:"French",  flag:"FR"},
-                      {id:"japanese",label:"Japanese",flag:"JP"},
-                    ].map(c=>{
-                      const active = c.id === theaterCountry;
-                      return (
-                        <button key={c.id} onClick={()=>setTheaterCountry(c.id)}
-                          style={{flexShrink:0,padding:"8px 16px",borderRadius:24,border:"none",cursor:"pointer",
-                            fontSize:12,fontWeight:active?700:500,
-                            background:active?"#FF6B35":(isDark?"rgba(255,255,255,0.06)":"#fff"),
-                            color:active?"#fff":T.text,
-                            boxShadow:active?"0 2px 8px rgba(255,107,53,0.3)":(isDark?"none":"0 1px 3px rgba(0,0,0,0.06)"),
-                            border:active?"none":(isDark?"1px solid rgba(255,255,255,0.08)":"1px solid rgba(0,0,0,0.06)"),
-                            display:"flex",alignItems:"center",gap:6,
-                            transition:"all 0.2s ease",WebkitTapHighlightColor:"transparent"}}>
-                          <span style={{fontSize:9,fontWeight:700,opacity:active?1:0.5}}>{c.flag}</span>
-                          <span>{c.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Now Playing label */}
-                  {(() => {
-                    const names = {american:"American",indian:"Indian",british:"British",korean:"Korean",french:"French",japanese:"Japanese"};
-                    return (
-                      <div style={{fontSize:11,fontWeight:700,color:T.textMuted,marginBottom:10,textTransform:"uppercase",letterSpacing:"0.05em"}}>
-                        Now playing · {names[theaterCountry]}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Loading */}
-                  {tmdbLoading[theaterCountry] && [...Array(3)].map((_,i)=>(
-                    <div key={i} style={{background:isDark?T.bgCard:"#fff",borderRadius:16,padding:"14px",marginBottom:12,boxShadow:isDark?"none":"0 1px 4px rgba(0,0,0,0.06)",border:isDark?`1px solid ${T.border}`:"1px solid rgba(0,0,0,0.04)",display:"flex",gap:12,animation:"pulse 1.5s ease-in-out infinite"}}>
-                      <div style={{width:60,height:80,borderRadius:10,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.06)",flexShrink:0}}/>
-                      <div style={{flex:1}}>
-                        <div style={{height:12,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,marginBottom:8,width:"50%"}}/>
-                        <div style={{height:14,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,marginBottom:8,width:"80%"}}/>
-                        <div style={{height:10,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,width:"60%"}}/>
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Error */}
-                  {!tmdbLoading[theaterCountry] && tmdbError[theaterCountry] && (
-                    <div style={{textAlign:"center",padding:"30px 0",color:T.textFaint,fontSize:12}}>
-                      Could not load movies. Check connection and try again.
-                    </div>
-                  )}
-
-                  {/* Movie cards */}
-                  {!tmdbLoading[theaterCountry] && (tmdbTheater[theaterCountry]||[]).map((m,i)=>(
-                    <TheaterMovieCard key={theaterCountry+"-"+i} movie={m} index={i} T={T} isDark={isDark}
-                      onTap={(mv)=>{
-                        // Inject current live theaters into movie for the detail view
-                        const mv2 = nearbyTheaters.length > 0
-                          ? {...mv, allTheaters: nearbyTheaters.map(th=>({...th, showTimes: th.showTimes||GENERIC_SHOWTIMES}))}
-                          : mv;
-                        setSelectedMovie(mv2);
-                        setIsOTTMovie(false);
-                      }}/>
-                  ))}
-                </>
-              )}
-              {movieTab === "ott" && (
-                <>
-                  {/* OTT category pills */}
-                  <div style={{display:"flex",gap:8,marginBottom:12}}>
-                    {OTT_CATEGORIES.map(c=>{
-                      const active=c.id===ottCategory;
-                      return <button key={c.id} onClick={()=>setOttCategory(c.id)} style={{flexShrink:0,padding:"8px 16px",borderRadius:24,border:"none",cursor:"pointer",fontSize:12,fontWeight:active?700:500,
-                        background:active?"#7C3AED":(isDark?"rgba(255,255,255,0.06)":"#fff"),
-                        color:active?"#fff":T.text,
-                        boxShadow:active?"0 2px 8px rgba(124,58,237,0.3)":(isDark?"none":"0 1px 3px rgba(0,0,0,0.06)"),
-                        border:active?"none":(isDark?"1px solid rgba(255,255,255,0.08)":"1px solid rgba(0,0,0,0.06)"),
-                        transition:"all 0.2s",display:"flex",alignItems:"center",gap:5,WebkitTapHighlightColor:"transparent"}}>
-                        <span>{c.flag}</span><span>{c.label} OTT</span>
-                      </button>;
-                    })}
-                  </div>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                    <div style={{fontSize:11,fontWeight:700,color:T.textMuted,textTransform:"uppercase",letterSpacing:"0.05em"}}>
-                      Trending · {(OTT_CATEGORIES.find(c=>c.id===ottCategory)||{}).label} streaming
-                    </div>
-                    <div onClick={()=>{setTmdbOTT(p=>({...p,[ottCategory]:null}));setTmdbError(p=>({...p,[`ott_${ottCategory}`]:false}));fetchOTTMovies(ottCategory);}}
-                      style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:30,height:30,borderRadius:15,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)"}}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                    </div>
-                  </div>
-                  {tmdbLoading[`ott_${ottCategory}`] && [...Array(3)].map((_,i)=>(
-                    <div key={i} style={{background:isDark?T.bgCard:"#fff",borderRadius:16,padding:"14px",marginBottom:12,boxShadow:isDark?"none":"0 1px 4px rgba(0,0,0,0.06)",border:isDark?`1px solid ${T.border}`:"1px solid rgba(0,0,0,0.04)",display:"flex",gap:12,animation:"pulse 1.5s ease-in-out infinite"}}>
-                      <div style={{width:60,height:80,borderRadius:10,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.06)",flexShrink:0}}/>
-                      <div style={{flex:1}}>
-                        <div style={{height:12,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,marginBottom:8,width:"50%"}}/>
-                        <div style={{height:14,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,marginBottom:8,width:"80%"}}/>
-                        <div style={{height:10,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",borderRadius:6,width:"60%"}}/>
-                      </div>
-                    </div>
-                  ))}
-                  {!tmdbLoading[`ott_${ottCategory}`] && tmdbError[`ott_${ottCategory}`] && (
-                    <div style={{textAlign:"center",paddingTop:30}}>
-                      <div style={{fontSize:13,color:T.textFaint,marginBottom:12}}>Could not load movies. Check your connection.</div>
-                      <button onClick={()=>{setTmdbOTT(p=>({...p,[ottCategory]:null}));setTmdbError(p=>({...p,[`ott_${ottCategory}`]:false}));fetchOTTMovies(ottCategory);}} style={{padding:"8px 20px",borderRadius:20,border:"none",background:"#7C3AED",color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>Retry</button>
-                    </div>
-                  )}
-                  {!tmdbLoading[`ott_${ottCategory}`] && !tmdbError[`ott_${ottCategory}`] &&
-                    (tmdbOTT[ottCategory]||[]).map((m,i)=>(
-                      <OTTMovieCard key={`${ottCategory}-${i}`} movie={m} index={i} T={T} isDark={isDark} onTap={(mv)=>{setSelectedMovie(mv);setIsOTTMovie(true);}}/>
-                    ))
-                  }
-                </>
-              )}
-            </div>
-          </>
+          <MoviesScreen
+            isDark={isDark}
+            nav={movieNav}
+            onNavigate={openMovieNav}
+            onBack={movieBack}
+            theaterMovies={tmdbTheater}
+            theaterLoading={tmdbLoading}
+            theaterError={tmdbError}
+            onRetryTheater={(region, country) => fetchTheaterMovies(region, country, true)}
+            ottMovies={tmdbOTT}
+            ottCategory={ottCategory}
+            onOttCategory={setOttCategory}
+            ottLoading={!!tmdbLoading[`ott_${ottCategory}`]}
+            ottError={!!tmdbError[`ott_${ottCategory}`]}
+            onRetryOtt={() => fetchOTTMovies(ottCategory, true)}
+            onWatch={(movie) => openOTTApp(movie.platform, movie.title, movie.watchLink)}
+            city={theaterCity}
+            geoLoading={theaterGeoLoading}
+            theaterCount={nearbyTheaters.length}
+            onRefreshLocation={() => {
+              setNearbyTheaters([]);
+              setTheaterCoords(null);
+              setTheaterCity(null);
+              setTheaterGeoError(null);
+              setTmdbTheater({});
+              nearbyTheatersRef.current = [];
+              setGeoNonce((n) => n + 1);
+            }}
+          />
         )}
 
         {/* ─── RESTAURANTS SECTION ────────────────────────────────────────*/}
@@ -7343,7 +6893,7 @@ export default function PulseApp() {
               <div style={{textAlign:"center",padding:"20px 0",fontSize:11,color:T.textFaint,letterSpacing:"0.06em"}}>PULSE FAMILY HUB V1.2.0</div>
             </div>
 
-            <BottomNav active={mainTab} onChange={setMainTab} isDark={isDark} />
+            <BottomNav active={mainTab} onChange={openMainTab} isDark={isDark} />
           </div>
         )}
 
@@ -7481,7 +7031,7 @@ export default function PulseApp() {
         {/* ─── END MAIN APP ─── */}
 
         {/* Modals */}
-        {selectedMovie && <MovieDetailModal movie={selectedMovie} isOTT={isOTTMovie} T={T} isDark={isDark} onClose={()=>setSelectedMovie(null)}/>}
+        
       </div>
     </div>
     </ToastProvider>
