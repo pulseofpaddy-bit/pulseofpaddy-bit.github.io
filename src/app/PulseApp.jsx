@@ -5,7 +5,8 @@ import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
 import { checkIsOpen } from "../openingHours.js";
-import { folderKey, healthCollection, setHouseholdId } from "../rtdbPaths.js";
+import { folderKey, healthCollection, setHouseholdId, emailKey } from "../rtdbPaths.js";
+import { memberLookupRecords, resolveSharedHouseholdKey } from "../householdKey.js";
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
 import { HomeScreen } from "../components/shell/HomeScreen.jsx";
 import { ScreenHero, HEROES } from "../components/shell/ScreenShell.jsx";
@@ -1093,6 +1094,43 @@ export default function PulseApp() {
     setGroceryLoading(false);
   }
 
+  function groceryHouseholdKey() {
+    const shared = fwSharedFolderKey || fwWorkspace?.folderId;
+    return shared ? shared.replace(/[.#$[\]]/g, ",") : "";
+  }
+
+  async function postGroceryItem(item, key) {
+    if (!item?.text || !key || item.fbId) return false;
+    groceryWritePending.current = true;
+    try {
+      const res = await fetch(`${FAMILY_BASE}/${key}/grocery.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.name) {
+        setGroceryItems(prev => {
+          const updated = prev.map(i => i.id === item.id ? { ...i, fbId: data.name } : i);
+          localStorage.setItem("pulse_grocery_items", JSON.stringify(updated));
+          return updated;
+        });
+        return true;
+      }
+    } catch (e) {}
+    finally { groceryWritePending.current = false; }
+    return false;
+  }
+
+  useEffect(() => {
+    if (mainTab !== "grocery") return;
+    const key = groceryHouseholdKey();
+    if (!key || groceryWritePending.current) return;
+    const pending = groceryItems.find(i => i && !i.fbId && String(i.text || "").trim());
+    if (!pending) return;
+    postGroceryItem(pending, key);
+  }, [mainTab, fwSharedFolderKey, fwWorkspace?.folderId, groceryItems]);
+
   async function addGroceryItem(textOverride) {
     const text = String(typeof textOverride === "string" ? textOverride : groceryInput).trim();
     if (!text) return;
@@ -1100,28 +1138,8 @@ export default function PulseApp() {
     const addedBy = fwUser?.name || "Family";
     const item = { id: "g_" + Date.now(), text, done: false, store: groceryStore === "all" ? "" : groceryStore, createdAt: Date.now(), addedBy, assignedTo: "" };
     setGroceryItems(prev => { const updated = [item, ...prev]; localStorage.setItem("pulse_grocery_items", JSON.stringify(updated)); return updated; });
-    const folderId = fwSharedFolderKey || fwWorkspace?.folderId;
-    if (folderId) {
-      const key = folderId.replace(/[.#$[\]]/g, ",");
-      const fbUrl = `${FAMILY_BASE}/${key}/grocery`;
-      groceryWritePending.current = true; // block polling from overwriting while write is in-flight
-      try {
-        const res = await fetch(`${fbUrl}.json`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(item)
-        });
-        const data = await res.json();
-        if (data?.name) {
-          setGroceryItems(prev => {
-            const updated = prev.map(i => i.id === item.id ? { ...i, fbId: data.name } : i);
-            localStorage.setItem("pulse_grocery_items", JSON.stringify(updated));
-            return updated;
-          });
-        }
-      } catch(e) {}
-      groceryWritePending.current = false; // write complete — polling can resume
-    }
+    const key = groceryHouseholdKey();
+    if (key) await postGroceryItem(item, key);
   }
 
    async function toggleGroceryItem(id, done) {
@@ -3118,46 +3136,67 @@ export default function PulseApp() {
     return { folderId, fileIds, isOwner };
   }
 
+  // Publish member_lookup so database rules let this person join the head's household.
+  async function publishMemberLookup(memberEmail, headEmail) {
+    const memberKey = emailKey(memberEmail);
+    const headKey = emailKey(headEmail);
+    if (!memberKey || !headKey || memberKey === headKey) return false;
+    const res = await fetch(`${FAMILY_MEMBER_LOOKUP}/${memberKey}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ headEmail, headKey, updatedAt: Date.now() }),
+    }).catch(() => null);
+    return !!res?.ok;
+  }
+
   // Derive the shared Firebase key so ALL family members write to the SAME grocery path.
-  // Strategy:
-  //   1. If we ARE the head — use our own email as the key
-  //   2. If Members.json has a head entry — use that head's email
-  //   3. Otherwise — look up Firebase member_lookup with our own email to find the head
+  // A spouse who already created their own workspace is still pointed at the head.
   async function fwSyncSharedKey(workspace, token, role) {
     try {
-      // Case 1: We are the head
-      if ((role === "head" || fwRole === "head") && fwUser?.email) {
-        const key = fwUser.email.replace(/[.#$[\]@]/g, ",");
-        setFwSharedFolderKey(key);
-        localStorage.setItem("pulse_fw_shared_key", key);
-        return;
-      }
-      // Case 2: Members.json has a head entry
+      const myEmail = fwUser?.email || "";
+      let members = fwMembers;
       if (workspace?.fileIds?.members && token) {
-        const members = await fwReadFile(workspace.fileIds.members, token);
-        if (Array.isArray(members)) {
-          const headMember = members.find(m => m.role === "head" && m.email);
-          if (headMember?.email) {
-            const key = headMember.email.replace(/[.#$[\]@]/g, ",");
-            setFwSharedFolderKey(key);
-            localStorage.setItem("pulse_fw_shared_key", key);
-            return;
-          }
-        }
+        const fromDrive = await fwReadFile(workspace.fileIds.members, token);
+        if (Array.isArray(fromDrive)) members = fromDrive;
       }
-      // Case 3: Look up Firebase member_lookup with our own email
-      if (fwUser?.email) {
-        const myKey = fwUser.email.replace(/[.#$[\]@]/g, ",");
-        const res = await fetch(`${FAMILY_MEMBER_LOOKUP}/${myKey}.json`);
+      let lookupHeadKey = "";
+      let lookupHeadEmail = "";
+      if (myEmail) {
+        const res = await fetch(`${FAMILY_MEMBER_LOOKUP}/${emailKey(myEmail)}.json`);
         if (res.ok) {
           const data = await res.json();
-          if (data?.headKey) {
-            setFwSharedFolderKey(data.headKey);
-            localStorage.setItem("pulse_fw_shared_key", data.headKey);
-            return;
-          }
+          lookupHeadKey = data?.headKey || "";
+          lookupHeadEmail = data?.headEmail || "";
         }
       }
+      const resolved = resolveSharedHouseholdKey({
+        myEmail,
+        role: role || fwRole,
+        members,
+        lookupHeadKey,
+        lookupHeadEmail,
+      });
+      if (!resolved.key) return;
+      if (resolved.key !== emailKey(myEmail)) {
+        await publishMemberLookup(myEmail, resolved.headEmail || lookupHeadEmail);
+      } else if ((role || fwRole) === "head") {
+        for (const record of memberLookupRecords(myEmail, members)) {
+          const memberEmail = members.find(m => emailKey(m?.email) === record.memberKey)?.email;
+          if (memberEmail) await publishMemberLookup(memberEmail, myEmail);
+        }
+      }
+      const me = (members || []).find(m => emailKey(m?.email) === emailKey(myEmail));
+      if (myEmail) {
+        await registerHouseholdMember({
+          householdId: resolved.key,
+          email: firebaseEmail() || myEmail,
+          role: me?.role || role || fwRole || "member",
+          gender: me?.gender || "",
+          relation: me?.relation || inferRelation({ ...(me || {}), role: me?.role || role || fwRole }),
+        });
+      }
+      setFwSharedFolderKey(resolved.key);
+      localStorage.setItem("pulse_fw_shared_key", resolved.key);
     } catch(e) {}
   }
 
@@ -3310,7 +3349,7 @@ export default function PulseApp() {
         fwSyncSharedKey(fwWorkspace, fwToken, fwRole);
       });
     }
-  }, [fwWorkspace, fwToken]);
+  }, [fwWorkspace, fwToken, fwRole, fwUser?.email]);
 
   // Period and pregnancy logs live in a private household path. Shared Drive copies are read once and left in place.
   useEffect(() => {
@@ -3601,16 +3640,8 @@ export default function PulseApp() {
         // Also save to localStorage as backup
         localStorage.setItem("pulse_fw_members_cache", JSON.stringify(fwCleanMembers(updated)));
       }
-      // Write head email to Firebase member_lookup so Rani's phone can find the shared key
-      if (fwUser?.email) {
-        const memberKey = email.replace(/[.#$[\]@]/g, ",");
-        const headKey = fwUser.email.replace(/[.#$[\]@]/g, ",");
-        fetch(`${FAMILY_MEMBER_LOOKUP}/${memberKey}.json`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ headEmail: fwUser.email, headKey, updatedAt: Date.now() })
-        }).catch(() => {});
-      }
+      // Write head email to Firebase member_lookup so the spouse can join this household.
+      if (fwUser?.email) await publishMemberLookup(email, fwUser.email);
       // Send invite email — completely independent, never blocks member add
         // Reload from Drive to confirm write succeeded and refresh member list
         fwReadFile(fwWorkspace.fileIds.members, fwToken).then(m => {
@@ -3727,6 +3758,7 @@ export default function PulseApp() {
         await fwWriteFile(fwWorkspace.fileIds.members, updated, fwToken);
         setFwMembers(updated);
       }
+      if (fwUser?.email) await publishMemberLookup(email, fwUser.email);
       // Send invite email with app install link
       await fwSendInviteEmail(email, name, fwToken).catch(() => {});
     }
