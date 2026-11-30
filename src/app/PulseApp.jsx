@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
 import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
+import { assignMember, isUpcomingDate, localToday, mergeVisits } from "../features/doctors/visits.js";
 import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
@@ -1198,25 +1199,67 @@ export default function PulseApp() {
 
   useEffect(() => {
     if (mainTab === "doctor") loadAppts();
-  }, [mainTab]);
+  }, [mainTab, fwSharedFolderKey]);
+
+  function apptHouseholdKey() {
+    const shared = fwSharedFolderKey || fwWorkspace?.folderId;
+    return shared ? shared.replace(/[.#$[\]]/g, ",") : "";
+  }
+
+  function rememberVisits(list) {
+    const sorted = [...list].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.time || "").localeCompare(String(b.time || "")));
+    localStorage.setItem("pulse_appointments", JSON.stringify(sorted));
+    setApptItems(sorted);
+    return sorted;
+  }
+
+  async function readSharedAppointments(key) {
+    if (!key) return [];
+    try {
+      const data = await fbGet(`${FAMILY_BASE}/${key}/appointments.json`);
+      if (!data || typeof data !== "object") return [];
+      return Object.entries(data).map(([fbId, val]) => (val && typeof val === "object" ? { ...val, fbId } : null)).filter(Boolean);
+    } catch { return []; }
+  }
+
+  async function postSharedAppointment(item, key) {
+    if (!key || item?.fbId) return item;
+    try {
+      const res = await fetch(`${FAMILY_BASE}/${key}/appointments.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.name) return { ...item, fbId: data.name };
+    } catch { /* keep the local row */ }
+    return item;
+  }
 
   async function loadAppts() {
     setApptLoading(true);
     try {
+      let base = [];
+      try { base = JSON.parse(localStorage.getItem("pulse_appointments") || "[]"); } catch { base = []; }
       if (fwWorkspace?.fileIds?.appointments && fwToken) {
         const items = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
         if (items === null) {
-          // Token expired — show warning but keep localStorage data
-          setApptSyncMsg("⚠️ Session expired — tap Sync or log out & back in");
-          setTimeout(() => setApptSyncMsg(""), 6000);
-        } else if (Array.isArray(items)) {
-          if (items.length > 0) {
-            const sorted = items.sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time));
-            setApptItems(sorted);
-            localStorage.setItem("pulse_appointments", JSON.stringify(sorted));
-          }
-          // items.length === 0 means Drive file is empty — keep localStorage cache
+          setApptSyncMsg("Google session expired. Sign out and sign in again.");
+        } else if (Array.isArray(items) && items.length > 0) {
+          base = mergeVisits(base, items);
         }
+      }
+      const key = apptHouseholdKey();
+      const remote = await readSharedAppointments(key);
+      let merged = mergeVisits(base, remote);
+      if (key) {
+        const next = [];
+        for (const item of merged) next.push(await postSharedAppointment(item, key));
+        merged = next;
+      }
+      rememberVisits(merged);
+      if (fwWorkspace?.fileIds?.appointments && fwToken) {
+        fwWriteFile(fwWorkspace.fileIds.appointments, merged, fwToken).catch(() => {});
       }
     } catch(e) { /* keep localStorage data */ }
     setApptLoading(false);
@@ -1231,50 +1274,42 @@ export default function PulseApp() {
       setApptEditId(null);
       setApptForm({ doctor:"", doctorName:"", address:"", member:"", date:"", time:"", notes:"" });
     }
+    const key = apptHouseholdKey();
     if (isEdit) {
-      // Update existing appointment
-      setApptItems(prev => { const updated = prev.map(i => i.id === apptEditId ? { ...i, ...form } : i).sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
-      if (fwWorkspace?.fileIds?.appointments && fwToken) {
-        const current = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
-        await fwWriteFile(fwWorkspace.fileIds.appointments, (Array.isArray(current) ? current : []).map(i => i.id === apptEditId ? { ...i, ...form } : i), fwToken);
+      const existing = apptItems.find(i => i.id === apptEditId) || {};
+      let item = { ...existing, ...form };
+      if (key && item.fbId) {
+        fetch(`${FAMILY_BASE}/${key}/appointments/${item.fbId}.json`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) }).catch(() => {});
+      } else if (key) {
+        item = await postSharedAppointment(item, key);
       }
+      const updated = rememberVisits(apptItems.map(i => i.id === apptEditId ? item : i));
+      if (fwWorkspace?.fileIds?.appointments && fwToken) fwWriteFile(fwWorkspace.fileIds.appointments, updated, fwToken).catch(() => {});
     } else {
-      // Create new appointment
-      const item = { ...form, id: "a_" + Date.now(), done: false, createdAt: Date.now(), addedBy: fwUser?.name || "Family" };
-      setApptItems(prev => { const updated = [...prev, item].sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time)); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
-      if (fwWorkspace?.fileIds?.appointments && fwToken) {
-        const current = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
-        await fwWriteFile(fwWorkspace.fileIds.appointments, [...(Array.isArray(current) ? current : []), item], fwToken);
-      }
+      let item = { ...form, id: "a_" + Date.now(), done: false, createdAt: Date.now(), addedBy: fwUser?.name || "Family", member: form.member || fwUser?.name || "Me" };
+      if (key) item = await postSharedAppointment(item, key);
+      const updated = rememberVisits([...apptItems, item]);
+      if (fwWorkspace?.fileIds?.appointments && fwToken) fwWriteFile(fwWorkspace.fileIds.appointments, updated, fwToken).catch(() => {});
     }
   }
 
   async function deleteAppt(id) {
-    setApptItems(prev => { const updated = prev.filter(i => i.id !== id); localStorage.setItem("pulse_appointments", JSON.stringify(updated)); return updated; });
-    if (fwWorkspace?.fileIds?.appointments && fwToken) {
-      const current = await fwReadFile(fwWorkspace.fileIds.appointments, fwToken);
-      await fwWriteFile(fwWorkspace.fileIds.appointments, (Array.isArray(current) ? current : []).filter(i => i.id !== id), fwToken);
-    }
+    const item = apptItems.find(i => i.id === id);
+    const updated = rememberVisits(apptItems.filter(i => i.id !== id));
+    const key = apptHouseholdKey();
+    if (key && item?.fbId) fetch(`${FAMILY_BASE}/${key}/appointments/${item.fbId}.json`, { method: "DELETE" }).catch(() => {});
+    if (fwWorkspace?.fileIds?.appointments && fwToken) fwWriteFile(fwWorkspace.fileIds.appointments, updated, fwToken).catch(() => {});
   }
 
   async function toggleApptDone(id, done) {
-    // Optimistic local update first
-    setApptItems(prev => {
-      const updated = prev.map(i => i.id === id ? { ...i, done: !done } : i);
-      localStorage.setItem("pulse_appointments", JSON.stringify(updated));
-      return updated;
-    });
-    // Persist to Drive using localStorage snapshot (avoids stale re-read race condition)
-    if (fwWorkspace?.fileIds?.appointments && fwToken) {
-      try {
-        await new Promise(r => setTimeout(r, 60)); // let setState flush
-        const toSave = JSON.parse(localStorage.getItem("pulse_appointments") || "[]");
-        await fwWriteFile(fwWorkspace.fileIds.appointments, toSave, fwToken);
-        console.log("[Appt] Done status saved to Drive, id:", id, "done:", !done);
-      } catch(e) {
-        console.error("[Appt] Drive write failed:", e);
-      }
+    const nextDone = !done;
+    const updated = rememberVisits(apptItems.map(i => i.id === id ? { ...i, done: nextDone } : i));
+    const item = updated.find(i => i.id === id);
+    const key = apptHouseholdKey();
+    if (key && item?.fbId) {
+      fetch(`${FAMILY_BASE}/${key}/appointments/${item.fbId}.json`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: nextDone }) }).catch(() => {});
     }
+    if (fwWorkspace?.fileIds?.appointments && fwToken) fwWriteFile(fwWorkspace.fileIds.appointments, updated, fwToken).catch(() => {});
   }
 
   // ─── GMAIL APPOINTMENT SYNC ────────────────────────────────────────
@@ -1377,45 +1412,18 @@ export default function PulseApp() {
   }
 
   async function syncGmailAppointments() {
-    if (!fwToken) { setApptSyncMsg("⚠️ Please log in first"); return; }
+    if (!fwToken) { setApptSyncMsg(gmailFailureMessage(401)); return; }
     setApptSyncing(true);
-    setApptSyncMsg("📧 Scanning Gmail for medical appointments…");
+    setApptSyncMsg("Scanning Gmail for upcoming visits…");
     let imported = 0;
+    const today = localToday();
+    const found = [];
 
     const QUERIES = [
-      // Appointment confirmations & reminders
-      'subject:appointment newer_than:365d',
-      'subject:"appointment confirmation" newer_than:365d',
-      'subject:"appointment reminder" newer_than:365d',
-      'subject:"your appointment" newer_than:365d',
-      'subject:"upcoming appointment" newer_than:365d',
-      'subject:"appointment scheduled" newer_than:365d',
-      // Doctor / visit confirmations
-      'subject:doctor newer_than:365d',
-      'subject:"your visit" newer_than:365d',
-      'subject:"upcoming visit" newer_than:365d',
-      'subject:"visit confirmation" newer_than:365d',
-      'subject:"confirmed" subject:"dr." newer_than:365d',
-      // Dental
-      'subject:dental newer_than:365d',
-      'subject:dentist newer_than:365d',
-      // Clinic / medical
-      'subject:clinic newer_than:365d',
-      'subject:"patient portal" newer_than:365d',
-      'subject:"medical appointment" newer_than:365d',
-      'subject:"health appointment" newer_than:365d',
-      // Lab / results
-      'subject:"lab results" newer_than:365d',
-      'subject:"test results" newer_than:365d',
-      'subject:"blood work" newer_than:365d',
-      'subject:"lab report" newer_than:365d',
-      // Specialist / other
-      'subject:"check-up" newer_than:365d',
-      'subject:vaccination newer_than:365d',
-      'subject:"eye exam" newer_than:365d',
-      'subject:prescription newer_than:365d',
-      'subject:"specialist" newer_than:365d',
-      'subject:"referral" newer_than:365d',
+      'subject:appointment newer_than:120d',
+      'subject:"your visit" OR subject:"upcoming visit" OR subject:"visit confirmation" newer_than:120d',
+      'subject:dentist OR subject:dental newer_than:120d',
+      'subject:doctor OR subject:clinic OR subject:mychart newer_than:120d',
     ];
 
     try {
@@ -1450,48 +1458,30 @@ export default function PulseApp() {
             if (!doctorType) continue;
 
             const fields = extractFields(subject, body);
-            if (!fields.date) {
-              const dateHdr = msgData.payload?.headers?.find(h => h.name === "Date")?.value || "";
-              const pd = new Date(dateHdr);
-              if (!isNaN(pd)) fields.date = formatLocalDate(pd);
-            }
-            if (!fields.date) continue;
+            if (!isUpcomingDate(fields.date, today)) continue;
 
-            const member = apptMatchMember(fields.patient, "");
             const item = {
               id: "a_" + Date.now() + "_" + Math.random().toString(36).slice(2,6),
               doctor: doctorType,
               doctorName: fields.doctorName || "",
               address: fields.address || "",
-              member,
+              member: assignMember("", fwUser?.name || familyMembers[0] || "Me", familyMembers),
               date: fields.date,
               time: fields.time || "",
               notes: fields.reason,
               phone: fields.phone || "",
-              done: new Date(fields.date) < new Date(new Date().toISOString().split("T")[0]),
+              done: false,
               createdAt: Date.now(),
               addedBy: "Gmail Sync",
               gmailId,
               source: "gmail",
             };
-            setApptItems(prev => {
-              const updated = [...prev, item].sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time));
-              localStorage.setItem("pulse_appointments", JSON.stringify(updated));
-              return updated;
-            });
+            found.push(item);
             imported++;
           } catch(e) { /* skip individual message errors */ }
         }
       }
 
-      // ─── Save Gmail results to Drive immediately ────────────────────
-      if (imported > 0 && fwWorkspace?.fileIds?.appointments && fwToken) {
-        try {
-          const latest = JSON.parse(localStorage.getItem("pulse_appointments") || "[]");
-          await fwWriteFile(fwWorkspace.fileIds.appointments, latest, fwToken);
-          console.log("[Appt] Gmail sync saved to Drive:", imported, "items");
-        } catch(e) { console.warn("[Appt] Drive save after Gmail failed:", e); }
-      }
       // ─── GOOGLE CALENDAR SYNC ────────────────────────────────────────
       setApptSyncMsg("📅 Scanning Google Calendar…");
       try {
@@ -1522,9 +1512,11 @@ export default function PulseApp() {
               if (!doctorType && /appointment/i.test(title)) doctorType = "👨‍⚕️ Primary Care";
               if (!doctorType) { console.log(`Skipped: "${title}" — no medical match`); continue; }
               const startRaw = event.start?.dateTime || event.start?.date || "";
+              const allDay = /^\d{4}-\d{2}-\d{2}$/.test(event.start?.date || "") && !event.start?.dateTime;
               const startDate = new Date(startRaw);
-              if (isNaN(startDate)) continue;
-              const dateStr = formatLocalDate(startDate);
+              if (!allDay && isNaN(startDate)) continue;
+              const dateStr = allDay ? event.start.date : formatLocalDate(startDate);
+              if (!isUpcomingDate(dateStr, today)) continue;
               const timeStr = event.start?.dateTime
                 ? `${String(startDate.getHours()).padStart(2,"0")}:${String(startDate.getMinutes()).padStart(2,"0")}`
                 : "";
@@ -1534,7 +1526,7 @@ export default function PulseApp() {
                 doctor: doctorType,
                 doctorName: "",
                 address: location.slice(0, 80),
-                member: familyMembers[0] || "Me",
+                member: assignMember("", fwUser?.name || familyMembers[0] || "Me", familyMembers),
                 date: dateStr,
                 time: timeStr,
                 notes: title.slice(0, 120),
@@ -1544,11 +1536,7 @@ export default function PulseApp() {
                 calendarId: calId,
                 source: "calendar",
               };
-              setApptItems(prev => {
-                const updated = [...prev, calItem].sort((a,b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time));
-                localStorage.setItem("pulse_appointments", JSON.stringify(updated));
-                return updated;
-              });
+              found.push(calItem);
               seenCalIds.add(calId);
               imported++;
             } catch(e) { /* skip individual event errors */ }
@@ -1556,30 +1544,42 @@ export default function PulseApp() {
         }
       } catch(e) { console.warn("Calendar sync error:", e); }
 
-      // Sync to Drive
-      if (imported > 0 && fwWorkspace?.fileIds?.appointments && fwToken) {
-        const latest = JSON.parse(localStorage.getItem("pulse_appointments") || "[]");
-        await fwWriteFile(fwWorkspace.fileIds.appointments, latest, fwToken);
+      if (found.length) {
+        const key = apptHouseholdKey();
+        const posted = [];
+        for (const item of found) posted.push(await postSharedAppointment(item, key));
+        let base = [];
+        try { base = JSON.parse(localStorage.getItem("pulse_appointments") || "[]"); } catch { base = []; }
+        const merged = rememberVisits(mergeVisits(base, posted));
+        if (fwWorkspace?.fileIds?.appointments && fwToken) await fwWriteFile(fwWorkspace.fileIds.appointments, merged, fwToken);
       }
 
       if (gmailStatus === 401 || gmailStatus === 403) {
         setApptSyncMsg(gmailFailureMessage(gmailStatus));
-      } else if (imported > 0) {
-        const stamp = new Date().toISOString();
-        localStorage.setItem("pulse_appt_synced_at", stamp);
-        setApptSyncedAt(stamp);
-        setApptSyncMsg(`Imported ${imported} visit${imported > 1 ? "s" : ""}.`);
       } else {
         const stamp = new Date().toISOString();
         localStorage.setItem("pulse_appt_synced_at", stamp);
         setApptSyncedAt(stamp);
-        setApptSyncMsg(gmailStatus ? gmailFailureMessage(gmailStatus) : "No new appointment emails found.");
+        setApptSyncMsg(imported > 0 ? `Found ${imported} upcoming visit${imported === 1 ? "" : "s"}.` : "No new upcoming visits in email.");
       }
     } catch(e) {
       setApptSyncMsg("Sync failed. Check the connection and try again.");
     }
     setApptSyncing(false);
   }
+
+  const apptAutoSync = useRef(false);
+  useEffect(() => {
+    if (mainTab !== "doctor") {
+      apptAutoSync.current = false;
+      return;
+    }
+    if (!fwToken || apptAutoSync.current) return;
+    const last = Date.parse(localStorage.getItem("pulse_appt_synced_at") || "");
+    if (Number.isFinite(last) && Date.now() - last < 15 * 60 * 1000) return;
+    apptAutoSync.current = true;
+    syncGmailAppointments();
+  }, [mainTab, fwToken]);
 
   // ─── TODO STATE ────────────────────────────────────────
   const [todoItems, setTodoItems]     = useState(() => { try { return JSON.parse(localStorage.getItem("pulse_todo_items") || "[]"); } catch { return []; } });
