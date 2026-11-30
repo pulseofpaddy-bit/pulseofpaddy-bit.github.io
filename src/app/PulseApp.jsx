@@ -3,6 +3,7 @@ import { calendarDateFromText, formatLocalDate, parseDate } from "../dates.js";
 import { classifyDoctor, extractFields, gmailFailureMessage, messageText } from "../features/doctors/parseAppointment.js";
 import { assignMember, isUpcomingDate, localToday, mergeVisits } from "../features/doctors/visits.js";
 import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
+import { mergeTodos } from "../features/todo/todoSync.js";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
 import { checkIsOpen } from "../openingHours.js";
@@ -1702,9 +1703,13 @@ export default function PulseApp() {
             .sort((a,b) => (b.createdAt||0) - (a.createdAt||0))
         : [];
 
-      // Migrate any local tasks that have no fbId yet — push them to Firebase so all family members see them
+      const tombstones = readTodoTombstones();
+      const dead = new Set(tombstones);
+      for (const item of fbItems) {
+        if (dead.has(item.id) && item.fbId) fetch(`${fbUrl}/${item.fbId}.json`, { method: "DELETE" }).catch(() => {});
+      }
       const localItems = JSON.parse(localStorage.getItem("pulse_todo_items") || "[]");
-      const unsynced = localItems.filter(i => !i.fbId && i.text && !fbItems.some(f => f.id === i.id));
+      const unsynced = localItems.filter(i => !i.fbId && i.text && !dead.has(i.id) && !fbItems.some(f => f.id === i.id));
       if (unsynced.length > 0) {
         todoWritePending.current = true;
         const migrated = await Promise.all(unsynced.map(async item => {
@@ -1714,18 +1719,13 @@ export default function PulseApp() {
             return d?.name ? { ...item, fbId: d.name } : item;
           } catch(e) { return item; }
         }));
-        // Merge migrated items (now with fbId) into fbItems
         migrated.forEach(m => { if (m.fbId && !fbItems.some(f => f.id === m.id)) fbItems.push(m); });
         todoWritePending.current = false;
       }
 
-      setTodoItems(prev => {
-        // Keep any local-only items not yet in Firebase (e.g. added while offline)
-        const localOnly = prev.filter(i => !i.fbId && !fbItems.some(f => f.id === i.id));
-        const merged = [...fbItems, ...localOnly].sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-        localStorage.setItem("pulse_todo_items", JSON.stringify(merged));
-        return merged;
-      });
+      const merged = mergeTodos(localItems, fbItems, tombstones);
+      localStorage.setItem("pulse_todo_items", JSON.stringify(merged));
+      setTodoItems(merged);
     } catch(e) { /* keep cached data on error */ }
     setTodoLoading(false);
   }
@@ -1738,11 +1738,10 @@ export default function PulseApp() {
       if (fwWorkspace?.fileIds?.todos && fwToken) {
         const items = await fwReadFile(fwWorkspace.fileIds.todos, fwToken);
         if (items === null) { setTodoLoading(false); return; } // token expired — keep cache
-        const sorted = (Array.isArray(items) ? items : []).sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-        if (sorted.length > 0 || !cachedTodos) {
-          setTodoItems(sorted);
-          localStorage.setItem("pulse_todo_items", JSON.stringify(sorted));
-        }
+        const local = cachedTodos ? JSON.parse(cachedTodos) : [];
+        const merged = mergeTodos(local, Array.isArray(items) ? items : [], readTodoTombstones());
+        setTodoItems(merged);
+        localStorage.setItem("pulse_todo_items", JSON.stringify(merged));
       }
     } catch(e) { /* keep cached data on error */ }
     setTodoLoading(false);
@@ -1779,37 +1778,70 @@ export default function PulseApp() {
       todoWritePending.current = false;
     }
   }
-  async function toggleTodo(id, done) {
-    setTodoItems(prev => { const updated = prev.map(i => i.id === id ? { ...i, done: !done } : i); localStorage.setItem("pulse_todo_items", JSON.stringify(updated)); return updated; });
-    const fbUrl = getTodoFbUrl();
-    if (fbUrl) {
-      const item = todoItems.find(i => i.id === id);
-      if (item?.fbId) {
-        try { await fetch(`${fbUrl}/${item.fbId}.json`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ done: !done }) }); } catch(e) {}
-      }
-    }
+  function readTodoTombstones() {
+    try { const list = JSON.parse(localStorage.getItem("pulse_todo_deleted") || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+  }
+  function writeTodoList(list) {
+    localStorage.setItem("pulse_todo_items", JSON.stringify(list));
+    setTodoItems(list);
+    if (fwWorkspace?.fileIds?.todos && fwToken) fwWriteFile(fwWorkspace.fileIds.todos, list, fwToken).catch(() => {});
   }
   async function deleteTodo(id) {
     const item = todoItems.find(i => i.id === id);
-    setTodoItems(prev => { const updated = prev.filter(i => i.id !== id); localStorage.setItem("pulse_todo_items", JSON.stringify(updated)); return updated; });
+    const tombstones = readTodoTombstones();
+    if (!tombstones.includes(id)) {
+      tombstones.push(id);
+      localStorage.setItem("pulse_todo_deleted", JSON.stringify(tombstones.slice(-500)));
+    }
+    const updated = todoItems.filter(i => i.id !== id);
+    writeTodoList(updated);
+    const fbUrl = getTodoFbUrl();
+    if (!fbUrl) return;
+    const ids = new Set(item?.fbId ? [item.fbId] : []);
+    if (!item?.fbId) {
+      try {
+        const data = await fbGet(`${fbUrl}.json`);
+        if (data && typeof data === "object") {
+          for (const [fbId, val] of Object.entries(data)) if (val?.id === id) ids.add(fbId);
+        }
+      } catch { /* the tombstone still blocks a reload */ }
+    }
+    await Promise.all([...ids].map(fbId => fetch(`${fbUrl}/${fbId}.json`, { method: "DELETE" }).catch(() => {})));
+  }
+  async function restoreTodo(item) {
+    if (!item?.id) return;
+    const tombstones = readTodoTombstones().filter(id => id !== item.id);
+    localStorage.setItem("pulse_todo_deleted", JSON.stringify(tombstones));
+    const existing = todoItems.some(i => i.id === item.id);
+    let next = existing ? todoItems : [{ ...item, fbId: undefined }, ...todoItems];
+    const fbUrl = getTodoFbUrl();
+    if (fbUrl) {
+      try {
+        const res = await fetch(`${fbUrl}.json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...item, fbId: undefined }) });
+        const data = await res.json();
+        if (data?.name) next = next.map(i => i.id === item.id ? { ...i, fbId: data.name } : i);
+      } catch { /* keep the local copy */ }
+    }
+    writeTodoList(next);
+  }
+  async function toggleTodo(id, done) {
+    const updated = todoItems.map(i => i.id === id ? { ...i, done: !done } : i);
+    writeTodoList(updated);
+    const item = updated.find(i => i.id === id);
     const fbUrl = getTodoFbUrl();
     if (fbUrl && item?.fbId) {
-      try { await fetch(`${fbUrl}/${item.fbId}.json`, { method:"DELETE" }); } catch(e) {}
+      try { await fetch(`${fbUrl}/${item.fbId}.json`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ done: !done }) }); } catch(e) {}
     }
   }
-  async function updateTodo(id, newText, newPriority, newDueDate) {
-    const text = newText.trim();
-    if (!text) return;
-    setEditingTodoId(null);
+  async function updateTodo(id, patch) {
     const item = todoItems.find(i => i.id === id);
-    setTodoItems(prev => {
-      const updated = prev.map(i => i.id === id ? { ...i, text, priority: newPriority, dueDate: newDueDate } : i);
-      localStorage.setItem("pulse_todo_items", JSON.stringify(updated));
-      return updated;
-    });
+    if (!item) return;
+    const next = { ...item, ...patch };
+    const updated = todoItems.map(i => i.id === id ? next : i);
+    writeTodoList(updated);
     const fbUrl = getTodoFbUrl();
-    if (fbUrl && item?.fbId) {
-      try { await fetch(`${fbUrl}/${item.fbId}.json`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ text, priority: newPriority, dueDate: newDueDate }) }); } catch(e) {}
+    if (fbUrl && item.fbId) {
+      try { await fetch(`${fbUrl}/${item.fbId}.json`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }); } catch(e) {}
     }
   }
 
@@ -3453,10 +3485,15 @@ export default function PulseApp() {
     if (fwWorkspace?.fileIds?.todos && fwToken) {
       fwReadFile(fwWorkspace.fileIds.todos, fwToken).then(data => {
         if (data === null) return; // token expired — keep localStorage cache
-        if (Array.isArray(data) && data.length > 0) {
-          const sorted = data.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
-          setTodoItems(sorted);
-          localStorage.setItem("pulse_todo_items", JSON.stringify(sorted));
+        if (Array.isArray(data)) {
+          const local = JSON.parse(localStorage.getItem("pulse_todo_items") || "[]");
+          const tombstones = JSON.parse(localStorage.getItem("pulse_todo_deleted") || "[]");
+          const merged = mergeTodos(local, data, Array.isArray(tombstones) ? tombstones : []);
+          setTodoItems(merged);
+          localStorage.setItem("pulse_todo_items", JSON.stringify(merged));
+          if (data.some(item => Array.isArray(tombstones) && tombstones.includes(item?.id))) {
+            fwWriteFile(fwWorkspace.fileIds.todos, merged, fwToken).catch(() => {});
+          }
         }
       });
     }
@@ -4577,6 +4614,8 @@ export default function PulseApp() {
             onAdd={(text, due, priority, who) => addTodo(text, due, priority, who)}
             onToggle={toggleTodo}
             onDelete={deleteTodo}
+            onRestore={restoreTodo}
+            onUpdate={updateTodo}
             onBack={goHome}
           />
         )}

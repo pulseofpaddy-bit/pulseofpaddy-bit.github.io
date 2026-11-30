@@ -25,6 +25,6 @@ export function completionRatio(done, pending) {
   const finished = Number(done) || 0;
   const open = Number(pending) || 0;
   const total = finished + open;
-  if (total <= 0) return 0.18;
-  return Math.max(0.08, Math.min(1, finished / total));
+  if (open <= 0) return 1;
+  return Math.max(0, Math.min(1, finished / total));
 }
