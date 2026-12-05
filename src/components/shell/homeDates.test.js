@@ -19,9 +19,10 @@ describe("stripDays", () => {
 });
 
 describe("completionRatio", () => {
-  test("uses finished work and stays visible when nothing is logged", () => {
+  test("uses finished work and is full when nothing is pending", () => {
     expect(completionRatio(1, 3)).toBe(0.25);
-    expect(completionRatio(0, 0)).toBe(0.18);
+    expect(completionRatio(0, 0)).toBe(1);
+    expect(completionRatio(0, 2)).toBe(0);
     expect(completionRatio(4, 0)).toBe(1);
   });
 });

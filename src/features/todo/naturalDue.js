@@ -24,12 +24,40 @@ export function naturalDue(text, today = new Date()) {
   return "";
 }
 
+function shift(today, days) {
+  const next = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  next.setDate(next.getDate() + days);
+  return formatLocalDate(next);
+}
+
+export function dueLabel(dueDate, today = new Date()) {
+  if (!dueDate) return "";
+  const key = formatLocalDate(today);
+  const tomorrow = shift(today, 1);
+  if (dueDate < key) {
+    const [y, m, d] = dueDate.split("-").map(Number);
+    const [ty, tm, td] = key.split("-").map(Number);
+    const days = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
+    return `Overdue ${days}d`;
+  }
+  if (dueDate === key) return "Today";
+  if (dueDate === tomorrow) return "Tomorrow";
+  const date = new Date(`${dueDate}T12:00:00`);
+  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
 export function todoSections(items, today = new Date()) {
   const key = formatLocalDate(today);
-  const open = (items || []).filter((item) => !item.done);
+  const tomorrow = shift(today, 1);
+  const weekEnd = shift(today, 7);
+  const open = (items || []).filter((item) => item && !item.done);
   return {
-    today: open.filter((item) => item.dueDate && item.dueDate <= key),
-    upcoming: open.filter((item) => !item.dueDate || item.dueDate > key),
-    done: (items || []).filter((item) => item.done),
+    overdue: open.filter((item) => item.dueDate && item.dueDate < key),
+    today: open.filter((item) => item.dueDate === key),
+    tomorrow: open.filter((item) => item.dueDate === tomorrow),
+    week: open.filter((item) => item.dueDate > tomorrow && item.dueDate <= weekEnd),
+    later: open.filter((item) => item.dueDate > weekEnd),
+    none: open.filter((item) => !item.dueDate),
+    done: (items || []).filter((item) => item && item.done),
   };
 }
