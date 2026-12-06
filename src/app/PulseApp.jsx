@@ -845,8 +845,6 @@ export default function PulseApp() {
   const [isOTTMovie, setIsOTTMovie] = useState(false);
   const [hour, setHour] = useState(() => new Date().getHours());
   const [themeOverride, setThemeOverride] = useState(null);
-  const [homeWeather, setHomeWeather] = useState(null);
-  const [hydWeather, setHydWeather]   = useState(null);
   const [secondCountry, setSecondCountry] = useState(() => {
     const saved = localStorage.getItem("pulse_second_country");
     return SECOND_COUNTRY_OPTIONS.find(c => c.key === saved) || SECOND_COUNTRY_OPTIONS[0];
@@ -862,28 +860,6 @@ export default function PulseApp() {
     const id = setInterval(() => setHour(new Date().getHours()), 60 * 1000);
     return () => clearInterval(id);
   }, []);
-
-  // Fetch weather via Open-Meteo (free, no API key, CORS-friendly)
-  // Canton, MI: 42.3087, -83.4827 | Second country: dynamic
-  useEffect(() => {
-    async function fetchWeather() {
-      try {
-        const [cantonRes, secRes] = await Promise.all([
-          fetch("https://api.open-meteo.com/v1/forecast?latitude=42.3087&longitude=-83.4827&current=temperature_2m,weathercode&temperature_unit=celsius"),
-          fetch(`https://api.open-meteo.com/v1/forecast?latitude=${secondCountry.lat}&longitude=${secondCountry.lng}&current=temperature_2m,weathercode&temperature_unit=celsius`)
-        ]);
-        const [cantonData, secData] = await Promise.all([cantonRes.json(), secRes.json()]);
-        if (cantonData.current?.temperature_2m != null)
-          setHomeWeather({ temperature: Math.round(cantonData.current.temperature_2m), weathercode: cantonData.current.weathercode });
-        if (secData.current?.temperature_2m != null)
-          setHydWeather({ temperature: Math.round(secData.current.temperature_2m), weathercode: secData.current.weathercode });
-      } catch(e) {}
-    }
-    fetchWeather();
-    // Refresh every 15 minutes
-    const interval = setInterval(fetchWeather, 15 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [secondCountry]);
 
   const autoIsDark = hour < 6 || hour >= 20;
   const isDark = themeOverride === null ? autoIsDark : themeOverride === "dark";
@@ -4296,9 +4272,6 @@ export default function PulseApp() {
               onOpen={openMainTab}
               onTheme={setThemeOverride}
               onSettings={() => openMainTab("settings")}
-              secondCountry={secondCountry}
-              homeWeather={homeWeather}
-              awayWeather={hydWeather}
               me={(fwMembers||[]).find(m=>m.email===fwUser?.email)}
               userName={fwUser?.name}
               groceryPending={groceryItems.filter(i => !i.done).length}
