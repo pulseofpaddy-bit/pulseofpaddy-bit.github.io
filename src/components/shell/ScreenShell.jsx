@@ -16,13 +16,13 @@ export const HEROES = {
   family: "/assets/heroes/settings.webp",
 };
 
-export function ScreenHero({ title, subtitle, image, isDark, onBack, action }) {
+export function ScreenHero({ title, subtitle, image, isDark, onBack, action, compact }) {
   const c = homePalette(isDark);
   return (
-      <header style={{ position: "relative", color: "#f7f8ff", flexShrink: 0, minHeight: 168, overflow: "hidden", background: c.headerSolid }}>
+      <header style={{ position: "relative", color: "#f7f8ff", flexShrink: 0, minHeight: compact ? 132 : 168, overflow: "hidden", background: c.headerSolid }}>
         <img src={image} alt="" loading="lazy" decoding="async" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(16,18,40,0.2) 0%, rgba(16,18,40,0.78) 70%, rgba(16,18,40,0.88) 100%)" }} />
-        <div style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 72px" }}>
+        <div style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 8, padding: `calc(8px + env(safe-area-inset-top)) 12px ${compact ? 40 : 72}px` }}>
           <button type="button" aria-label="Back" onClick={onBack} style={roundBtn}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
@@ -32,7 +32,7 @@ export function ScreenHero({ title, subtitle, image, isDark, onBack, action }) {
           </div>
           {action}
         </div>
-        <svg viewBox="0 0 390 110" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: -1, width: "100%", height: 84, display: "block" }}>
+        <svg viewBox="0 0 390 110" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: -1, width: "100%", height: compact ? 48 : 84, display: "block" }}>
           <path d="M0 36 C70 36 110 108 200 108 C290 108 330 28 390 40 L390 110 L0 110 Z" fill={c.bg} />
         </svg>
       </header>

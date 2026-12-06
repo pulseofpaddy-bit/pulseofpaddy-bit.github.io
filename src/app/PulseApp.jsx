@@ -12,6 +12,8 @@ import { memberLookupRecords, resolveSharedHouseholdKey } from "../householdKey.
 import { canViewHealthLogs, inferRelation } from "../healthAccess.js";
 import { HomeScreen } from "../components/shell/HomeScreen.jsx";
 import { ScreenHero, HEROES } from "../components/shell/ScreenShell.jsx";
+import { Sheet } from "../components/ui/Sheet.jsx";
+import { addStore, clearDoneItems as withoutDoneItems, removeStore, storeItemCount } from "../features/grocery/stores.js";
 import { homePalette } from "../theme/tokens.js";
 import { SignInScreen } from "../components/shell/SignInScreen.jsx";
 import { OnboardingFlow } from "../components/shell/OnboardingFlow.jsx";
@@ -1013,18 +1015,22 @@ export default function PulseApp() {
   const groceryWritePending = useRef(false); // true while an add/delete write is in-flight — prevents poll from overwriting local state
   const [groceryStores, setGroceryStores] = useState(() => { try { const s = localStorage.getItem("pulse_grocery_stores"); return s ? JSON.parse(s) : GROCERY_STORES_DEFAULT; } catch { return GROCERY_STORES_DEFAULT; } });
   const [showAddStore, setShowAddStore]   = useState(false);
+  const [groceryMenu, setGroceryMenu]     = useState(false);
+  const [confirmStoreId, setConfirmStoreId] = useState("");
   const [newStoreInput, setNewStoreInput] = useState("");
   // ─── GROCERY Google Drive-backed functions ────────────────────────────────────────
 
-  async function addGroceryStore() {
-    const name = newStoreInput.trim();
-    if (!name) return;
-    const color = STORE_COLORS[Math.floor(Math.random() * STORE_COLORS.length)];
-    const newStore = { id: name, label: name, emoji: "📌", color };
-    const updated = [...groceryStores, newStore];
+  function rememberStores(updated) {
     setGroceryStores(updated);
+    localStorage.setItem("pulse_grocery_stores", JSON.stringify(updated));
+  }
+
+  async function addGroceryStore() {
+    const color = STORE_COLORS[Math.floor(Math.random() * STORE_COLORS.length)];
+    const updated = addStore(groceryStores, newStoreInput, color);
+    if (updated === groceryStores) return;
+    rememberStores(updated);
     setNewStoreInput("");
-    setShowAddStore(false);
     // Persist stores as part of Grocery.json metadata if workspace is available
     if (fwWorkspace?.fileIds?.grocery && fwToken) {
       const current = await fwReadFile(fwWorkspace.fileIds.grocery, fwToken);
@@ -1036,9 +1042,10 @@ export default function PulseApp() {
   }
 
   async function removeGroceryStore(id) {
-    const updated = groceryStores.filter(s => s.id !== id);
-    setGroceryStores(updated);
+    const updated = removeStore(groceryStores, id);
+    rememberStores(updated);
     if (groceryStore === id) setGroceryStore("all");
+    setConfirmStoreId("");
     if (fwWorkspace?.fileIds?.grocery && fwToken) {
       const current = await fwReadFile(fwWorkspace.fileIds.grocery, fwToken);
       const filtered = (Array.isArray(current) ? current : []).filter(i => i.__type !== "stores_meta");
@@ -1170,7 +1177,9 @@ export default function PulseApp() {
 
   async function clearDoneItems() {
     const doneItems = groceryItems.filter(i => i.done);
-    setGroceryItems(prev => { const updated = prev.filter(i => !i.done); localStorage.setItem("pulse_grocery_items", JSON.stringify(updated)); return updated; });
+    const updated = withoutDoneItems(groceryItems);
+    setGroceryItems(updated);
+    localStorage.setItem("pulse_grocery_items", JSON.stringify(updated));
     const folderId = fwSharedFolderKey || fwWorkspace?.folderId;
     if (folderId) {
       const key = folderId.replace(/[.#$[\]]/g, ",");
@@ -4390,67 +4399,31 @@ export default function PulseApp() {
         {/* ─── GROCERY SCREEN ────────────────────────────────────────*/}
         {mainTab === "grocery" && (
           <>
-            <ScreenHero title="Grocery" subtitle={"Shared family list"} image={HEROES.grocery} isDark={isDark} onBack={goHome} />
-            <div style={{padding:"14px 16px 8px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-              {/* Header */}
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
-                <div>
-                  <h2 style={{fontSize:22,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",letterSpacing:"-0.02em",margin:0}}>🛒 Grocery List</h2>
-                  <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>
-                    {groceryItems.filter(i=>!i.done).length} remaining · {groceryItems.filter(i=>i.done).length} done
-                  </div>
-                </div>
-                <div style={{display:"flex",gap:8,alignItems:"center"}}>
-                {groceryItems.some(i=>i.done) && (
-                  <div onClick={clearDoneItems} style={{fontSize:11,fontWeight:700,color:"#FF3B5C",cursor:"pointer",background:"rgba(255,59,92,0.1)",padding:"0 14px",minHeight:44,borderRadius:999}}>
-                    Clear Done
-                  </div>
-                )}
-                </div>
-              </div>
-
-              {/* Add item input — shown in header only when All is selected */}
-              {groceryStore === "all" && (
-              <div style={{display:"flex",gap:8,marginBottom:10}}>
-                <input
-                  value={groceryInput}
-                  onChange={e=>setGroceryInput(e.target.value)}
-                  onKeyDown={e=>e.key==="Enter"&&addGroceryItem()}
-                  placeholder="Select a store below to add items"
-                  disabled
-                  style={{
-                    flex:1,background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:14,
-                    padding:"11px 14px",fontSize:13,color:T.textFaint,outline:"none",
-                    fontFamily:"inherit",opacity:0.6,cursor:"not-allowed",
-                  }}
-                />
-              </div>
+            <ScreenHero
+              title="Grocery"
+              subtitle={"Shared family list"}
+              image={HEROES.grocery}
+              isDark={isDark}
+              onBack={goHome}
+              compact
+              action={(
+                <button type="button" aria-label="Grocery menu" aria-expanded={groceryMenu} onClick={()=>setGroceryMenu(true)} style={{minWidth:44,minHeight:44,borderRadius:22,border:"1px solid rgba(255,255,255,0.28)",background:"rgba(16,18,40,0.35)",color:"#fff",cursor:"pointer",fontSize:22,fontWeight:800}}>≡</button>
               )}
+            />
+            <div style={{padding:"0 16px 4px",flexShrink:0}}>
+              <div style={{fontSize:12,color:T.textFaint,margin:"0 0 8px"}}>
+                {groceryItems.filter(i=>!i.done).length} remaining · {groceryItems.filter(i=>i.done).length} done
+              </div>
 
-              {/* Store filter pills */}
-              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:10,alignItems:"center"}}>
+              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:8,alignItems:"center"}}>
                 {groceryStores.map(s=>{
                   const active = groceryStore === s.id;
                   return (
-                    <div key={s.id} style={{flexShrink:0,display:"flex",alignItems:"center",gap:6,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:13,fontWeight:700,background:active?T.bgActive:T.bgCard,color:active?"#fff":T.text,border:`1px solid ${active?T.bgActive:T.border}`}}>
-                      <span onClick={()=>setGroceryStore(s.id)}>{s.emoji} {s.label}</span>
-                      {s.id !== "all" && <span onClick={()=>removeGroceryStore(s.id)} style={{fontSize:9,opacity:0.6,marginLeft:2,cursor:"pointer"}}>❌</span>}
-                    </div>
+                    <button key={s.id} type="button" aria-pressed={active} onClick={()=>setGroceryStore(s.id)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:13,fontWeight:700,background:active?T.bgActive:T.bgCard,color:active?"#fff":T.text,border:`1px solid ${active?T.bgActive:T.border}`}}>
+                      {s.emoji} {s.label}
+                    </button>
                   );
                 })}
-                {/* Add store */}
-                {showAddStore ? (
-                  <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
-                    <input autoFocus value={newStoreInput} onChange={e=>setNewStoreInput(e.target.value)}
-                      onKeyDown={e=>e.key==="Enter"&&addGroceryStore()}
-                      placeholder="Store name…" style={{width:90,background:T.bgInput,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",fontSize:11,color:T.text,outline:"none"}}/>
-                    <div onClick={addGroceryStore} style={{padding:"0 14px",minHeight:44,borderRadius:999,background:chipOn,color:"#fff",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✔</div>
-                    <div onClick={()=>{setShowAddStore(false);setNewStoreInput("");}} style={{padding:"5px 8px",borderRadius:20,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,fontSize:11,cursor:"pointer",flexShrink:0}}>❌</div>
-                  </div>
-                ) : (
-                  <div onClick={()=>setShowAddStore(true)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:600,background:isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)",color:T.textMuted,border:`1px dashed ${T.border}`}}>+ Store</div>
-                )}
               </div>
 
               {/* Contextual add input — shown when a specific store is selected */}
@@ -4573,6 +4546,44 @@ export default function PulseApp() {
               })()}
             </div>
 
+            {groceryMenu && (
+              <Sheet title="Grocery" isDark={isDark} onClose={()=>setGroceryMenu(false)}>
+                <div style={{display:"flex",flexDirection:"column",gap:8}}>
+                  <button type="button" onClick={()=>{setGroceryMenu(false);setShowAddStore(true);setConfirmStoreId("");}} style={{minHeight:44,borderRadius:14,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontWeight:800,cursor:"pointer"}}>Add or Delete Store</button>
+                  <button type="button" onClick={()=>{setGroceryMenu(false);clearDoneItems();}} style={{minHeight:44,borderRadius:14,border:`1px solid ${T.border}`,background:T.bgCard,color:T.text,fontWeight:800,cursor:"pointer"}}>Clear Done</button>
+                </div>
+              </Sheet>
+            )}
+            {showAddStore && (
+              <Sheet title="Add or Delete Store" isDark={isDark} onClose={()=>{setShowAddStore(false);setConfirmStoreId("");setNewStoreInput("");}}>
+                <form onSubmit={(e)=>{e.preventDefault();addGroceryStore();}} style={{display:"flex",gap:8,marginBottom:14}}>
+                  <input aria-label="New store" value={newStoreInput} onChange={e=>setNewStoreInput(e.target.value)} placeholder="Store name" style={{flex:1,minHeight:44,borderRadius:14,border:`1px solid ${T.border}`,background:T.bgInput,color:T.text,padding:"0 12px",font:"inherit"}}/>
+                  <button type="submit" style={{minHeight:44,padding:"0 16px",borderRadius:14,border:"none",background:chipOn,color:"#fff",fontWeight:800,cursor:"pointer"}}>Add</button>
+                </form>
+                {groceryStores.filter(s=>s.id!=="all").map(store=>{
+                  const count = storeItemCount(groceryItems, store.id);
+                  const confirming = confirmStoreId === store.id;
+                  return (
+                    <div key={store.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"8px 0",borderBottom:`1px solid ${T.border}`}}>
+                      <div style={{fontWeight:700}}>{store.emoji} {store.label}{count ? ` · ${count}` : ""}</div>
+                      {confirming ? (
+                        <div style={{display:"flex",gap:6}}>
+                          <button type="button" onClick={()=>removeGroceryStore(store.id)} style={{minHeight:44,padding:"0 12px",borderRadius:12,border:"none",background:"#be123c",color:"#fff",fontWeight:800,cursor:"pointer"}}>Remove</button>
+                          <button type="button" onClick={()=>setConfirmStoreId("")} style={{minHeight:44,padding:"0 12px",borderRadius:12,border:`1px solid ${T.border}`,background:"transparent",color:T.text,fontWeight:700,cursor:"pointer"}}>Cancel</button>
+                        </div>
+                      ) : (
+                        <button type="button" aria-label={`Delete ${store.label}`} onClick={()=>count ? setConfirmStoreId(store.id) : removeGroceryStore(store.id)} style={{minHeight:44,padding:"0 12px",borderRadius:12,border:`1px solid ${T.border}`,background:"transparent",color:T.text,fontWeight:700,cursor:"pointer"}}>Delete</button>
+                      )}
+                    </div>
+                  );
+                })}
+                {confirmStoreId && (
+                  <p style={{margin:"12px 0 0",color:T.textMuted,fontSize:13}}>
+                    {groceryStores.find(s=>s.id===confirmStoreId)?.label} still has items. Remove the store? The items stay on All.
+                  </p>
+                )}
+              </Sheet>
+            )}
 
           </>
         )}
