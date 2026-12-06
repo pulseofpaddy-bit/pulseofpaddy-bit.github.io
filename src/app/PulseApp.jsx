@@ -5883,7 +5883,7 @@ export default function PulseApp() {
           const billToday = formatLocalDate(new Date());
           const groupedBills = groupReminders(payReminders, billToday);
           const dueCount = dueReminderCount(groupedBills);
-          const overdueReminders = groupedBills.overdue;
+          const overdueReminders = groupedBills.months.flatMap(month => month.items).filter(r => !r.paid && r.dueDate < billToday);
           const billCard = (r) => {
             const isOverdue = !r.paid && r.dueDate < billToday;
             const isCreditCard = r.category === "Credit Card";
@@ -6027,27 +6027,19 @@ export default function PulseApp() {
                 )}
 
                 {/* Reminder List */}
-                {dueCount === 0 && groupedBills.past.length === 0 && groupedBills.months.every(month => month.items.length === 0) && !prShowAdd && (
+                {groupedBills.months.length === 0 && !prShowAdd && (
                   <div style={{textAlign:"center",padding:"40px 20px",color:T.textFaint}}>
                     <div style={{fontSize:40,marginBottom:12}}>💳</div>
                     <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>No reminders yet</div>
                     <div style={{fontSize:13}}>Add a bill, or sync payment mail after you sign in</div>
                   </div>
                 )}
-                {groupedBills.overdue.length > 0 && <div style={{fontSize:11,fontWeight:700,color:"#EF4444",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:8}}>Overdue ({groupedBills.overdue.length})</div>}
-                {groupedBills.overdue.map(billCard)}
                 {groupedBills.months.map(month => (
                   <div key={month.key}>
                     <div style={{fontSize:11,fontWeight:700,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.06em",margin:"12px 0 8px"}}>{month.label}</div>
                     {month.items.map(billCard)}
                   </div>
                 ))}
-                {groupedBills.past.length > 0 && (
-                  <details style={{marginTop:8}}>
-                    <summary style={{minHeight:44,display:"flex",alignItems:"center",color:T.textFaint,fontWeight:700,cursor:"pointer"}}>Past ({groupedBills.past.length})</summary>
-                    {groupedBills.past.map(billCard)}
-                  </details>
-                )}
               </div>
             )}
 

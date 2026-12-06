@@ -62,17 +62,21 @@ describe("reminder sync rules", () => {
     expect(applyMail(open, [paid], [])[0].paid).toBe(true);
   });
 
-  test("groups this month, later months, overdue, and past paid", () => {
+  test("shows only this month and next month", () => {
     const today = "2026-12-06";
-    const grouped = groupReminders([
+    const saved = [
       { id: "1", name: "Old", dueDate: "2026-11-01", paid: false, amount: 1 },
+      { id: "early", name: "Early", dueDate: "2026-12-01", paid: false, amount: 5 },
       { id: "2", name: "Now", dueDate: "2026-12-20", paid: false, amount: 2 },
       { id: "3", name: "Later", dueDate: "2027-01-04", paid: false, amount: 3 },
       { id: "4", name: "Settled", dueDate: "2026-11-02", paid: true, amount: 4 },
-    ], today);
-    expect(grouped.overdue.map((item) => item.id)).toEqual(["1"]);
-    expect(grouped.months.map((month) => month.label)).toEqual(["This month", "January 2027"]);
-    expect(grouped.past.map((item) => item.id)).toEqual(["4"]);
+      { id: "5", name: "Far", dueDate: "2027-02-01", paid: false, amount: 6 },
+    ];
+    const grouped = groupReminders(saved, today);
+    expect(grouped.months.map((month) => month.label)).toEqual(["This month", "Next month"]);
+    expect(grouped.months[0].items.map((item) => item.id)).toEqual(["early", "2"]);
+    expect(grouped.months[1].items.map((item) => item.id)).toEqual(["3"]);
     expect(dueReminderCount(grouped)).toBe(3);
+    expect(saved).toHaveLength(6);
   });
 });
