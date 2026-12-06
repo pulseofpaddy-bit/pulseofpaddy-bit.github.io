@@ -2555,6 +2555,7 @@ export default function PulseApp() {
   const [sfPinInput, setSfPinInput] = useState("");
   const [sfPinError, setSfPinError] = useState("");
   const [sfShowAdd, setSfShowAdd] = useState(false);
+  const [sfMenu, setSfMenu] = useState(false);
   const [sfEditId, setSfEditId] = useState(null);
   const [sfTab, setSfTab] = useState("bank"); // "bank" | "login"
   const [sfSearch, setSfSearch] = useState("");
@@ -2835,6 +2836,7 @@ export default function PulseApp() {
   }
 
   function sfLock() {
+    setSfMenu(false);
     setSfUnlocked(false);
     setSfItems([]);
     setSfShowPw({});
@@ -5121,12 +5123,22 @@ export default function PulseApp() {
                   <div style={{fontSize:11,color:T.textFaint,marginTop:2}}>{sfUnlocked?"PIN Protected · Encrypted":"Enter PIN to unlock"}</div>
                 </div>
                 {sfUnlocked ? (
-                  <div style={{display:"flex",gap:6}}>
-                    <div onClick={()=>setSfChangingPin(v=>!v)} style={{background:"rgba(59,130,246,0.15)",borderRadius:14,padding:"9px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:"#3B82F6"}}>🔑</div>
-                    <div onClick={sfLock} style={{background:"rgba(239,68,68,0.15)",borderRadius:14,padding:"9px 12px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#EF4444"}}>🔒</div>
-                    <div onClick={()=>{sfResetForm();setSfTab(sfTab);setSfShowAdd(true);}} style={{background:chipOn,borderRadius:999,minHeight:44,padding:"0 16px",cursor:"pointer",fontSize:13,fontWeight:700,color:"#fff",display:"flex",alignItems:"center"}}>+ Add</div>
+                  <div style={{position:"relative",flexShrink:0,zIndex:sfMenu?60:1}}>
+                    <button type="button" aria-label="Vault menu" aria-expanded={sfMenu} onClick={()=>setSfMenu(v=>!v)} style={{width:44,height:44,borderRadius:12,border:isDark?"1px solid rgba(255,255,255,0.28)":"none",background:"#22264a",color:"#fff",cursor:"pointer",display:"grid",placeItems:"center",padding:0}}>
+                      <svg width="18" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 1h18M1 7h18M1 13h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+                    </button>
+                    {sfMenu && (
+                      <>
+                        <button type="button" aria-label="Close menu" onClick={()=>setSfMenu(false)} style={{position:"fixed",inset:0,border:"none",background:"transparent",zIndex:1,cursor:"default"}}/>
+                        <div role="menu" aria-label="Vault actions" style={{position:"absolute",top:"calc(100% + 8px)",right:0,zIndex:2,minWidth:210,background:isDark?"#1c2140":"#fff",border:`1px solid ${T.border}`,borderRadius:16,boxShadow:"0 12px 30px rgba(16,18,40,0.18)",padding:8,display:"flex",flexDirection:"column",gap:6}}>
+                          <button type="button" role="menuitem" onClick={()=>{setSfMenu(false);sfResetForm();setSfTab(sfTab);setSfShowAdd(true);}} style={{minHeight:44,borderRadius:12,border:"none",background:"transparent",color:T.text,fontWeight:800,textAlign:"left",padding:"0 12px",cursor:"pointer"}}>{sfTab==="bank"?"Add bank account":"Add login"}</button>
+                          <button type="button" role="menuitem" onClick={()=>{setSfMenu(false);setSfChangingPin(v=>!v);}} style={{minHeight:44,borderRadius:12,border:"none",background:"transparent",color:T.text,fontWeight:800,textAlign:"left",padding:"0 12px",cursor:"pointer"}}>Change PIN</button>
+                          <button type="button" role="menuitem" onClick={()=>{setSfMenu(false);sfLock();}} style={{minHeight:44,borderRadius:12,border:"none",background:"transparent",color:T.text,fontWeight:800,textAlign:"left",padding:"0 12px",cursor:"pointer"}}>Lock vault</button>
+                        </div>
+                      </>
+                    )}
                   </div>
-                ) : <div style={{width:36}}/>}
+                ) : <div style={{width:44}}/>}
               </div>
               {sfUnlocked && (
                 <div style={{display:"flex",gap:6,marginBottom:8}}>
@@ -5252,7 +5264,7 @@ export default function PulseApp() {
                     <div style={{textAlign:"center",paddingTop:50}}>
                       <div style={{fontSize:52,marginBottom:12}}>{sfTab==="bank"?"🏦":"🔑"}</div>
                       <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>{sfTab==="bank"?"No bank accounts saved":"No login credentials saved"}</div>
-                      <div style={{fontSize:13,color:T.textFaint,marginBottom:20}}>Tap + Add to save {sfTab==="bank"?"a bank account":"login credentials"}</div>
+                      <div style={{fontSize:13,color:T.textFaint,marginBottom:20}}>Open the menu to add {sfTab==="bank"?"a bank account":"a login"}</div>
                     </div>
                   );
 
