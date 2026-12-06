@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { homePalette, tokens } from "../../theme/tokens.js";
 import { canViewHealthLogs } from "../../healthAccess.js";
-import { WorldClock } from "./WorldClock.jsx";
 import { HomeIcon } from "./HomeIcons.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
 import { Button } from "../ui/Button.jsx";
@@ -21,13 +20,6 @@ const TILES = [
   { key: "finance", label: "Finance", hint: "Money" },
 ];
 
-function greeting(date) {
-  const hour = date.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 function firstName(name) {
   const part = String(name || "").trim().split(" ")[0];
   return part || "there";
@@ -38,9 +30,6 @@ export function HomeScreen({
   onOpen,
   onTheme,
   onSettings,
-  secondCountry,
-  homeWeather,
-  awayWeather,
   me,
   userName,
   groceryPending = 0,
@@ -64,7 +53,6 @@ export function HomeScreen({
     return list;
   }, [me]);
   const ratio = completionRatio(groceryDone + todoDone, groceryPending + todoPending);
-  const now = new Date();
   const initial = firstName(userName || me?.name).slice(0, 1).toUpperCase();
 
   function submitAdd() {
@@ -94,24 +82,12 @@ export function HomeScreen({
               <MenuMark />
             </button>
           </div>
-          <section aria-label="Today" style={{ marginTop: 8, padding: 16, borderRadius: tokens.radius.xl, background: "linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05))", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 12px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25)" }}>
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <span aria-hidden="true" style={{ width: 54, height: 54, borderRadius: 18, display: "grid", placeItems: "center", background: "linear-gradient(180deg, #8eb6ff, #3a4a9a)", boxShadow: "0 8px 16px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.5)" }}>
-                <SunMark />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, opacity: 0.8 }}>{greeting(now)}</div>
-                <h1 style={{ margin: 0, fontSize: 28, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{firstName(userName || me?.name)}</h1>
-                <div style={{ fontSize: 13, opacity: 0.8, marginTop: 2 }}>{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
-              </div>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <WorldClock secondCountry={secondCountry} homeWeather={homeWeather} awayWeather={awayWeather} isDark tone="onDark" />
-            </div>
-            <div style={{ marginTop: 12, height: 7, borderRadius: 99, background: "rgba(255,255,255,0.16)", overflow: "hidden" }} aria-hidden="true">
+          <section aria-label="Today" style={{ marginTop: 8, padding: "18px 18px 16px", borderRadius: tokens.radius.xl, background: "linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05))", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 12px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25)" }}>
+            <h1 style={{ margin: 0, fontSize: 34, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{firstName(userName || me?.name)}</h1>
+            <div style={{ marginTop: 14, height: 7, borderRadius: 99, background: "rgba(255,255,255,0.16)", overflow: "hidden" }} aria-hidden="true">
               <div style={{ width: `${Math.round(ratio * 100)}%`, height: "100%", borderRadius: 99, background: `linear-gradient(90deg, ${c.glow}, #fff)`, boxShadow: `0 0 12px ${c.glow}` }} />
             </div>
-            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.82 }}>{groceryPending} grocery left · {todoPending} to-dos pending</p>
+            <p style={{ margin: "8px 0 0", fontSize: 13, opacity: 0.82 }}>{groceryPending} grocery left · {todoPending} to-dos pending</p>
           </section>
           <svg viewBox="0 0 390 32" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 22, margin: "18px -16px -1px" }}>
             <path d="M0 6 C90 4 140 28 200 28 C270 28 310 6 390 10 L390 32 L0 32 Z" fill={c.bg} />
@@ -250,14 +226,6 @@ function MenuMark() {
   return (
     <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true">
       <path d="M1 1h18M1 7h18M1 13h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-function SunMark() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" fill="#fff" />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
