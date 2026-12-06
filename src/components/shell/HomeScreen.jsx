@@ -70,7 +70,7 @@ export function HomeScreen({
   return (
     <div style={{ "--pulse-focus": c.focus, minHeight: "100dvh", background: c.bg, color: c.ink }}>
       <div style={{ maxWidth: 480, margin: "0 auto", minHeight: "100dvh", display: "flex", flexDirection: "column", position: "relative" }}>
-        <header style={{ background: c.header, color: "#f7f8ff", padding: "calc(10px + env(safe-area-inset-top)) 16px 0", position: "relative" }}>
+        <header style={{ background: c.header, color: "#f7f8ff", padding: "calc(10px + env(safe-area-inset-top)) 16px 18px", position: "relative" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <button type="button" aria-label="Pulse home" onClick={() => onOpen(null)} style={iconBtn}>
               <CloudMark />
@@ -89,9 +89,6 @@ export function HomeScreen({
             </div>
             <p style={{ margin: "8px 0 0", fontSize: 13, opacity: 0.82 }}>{groceryPending} grocery left · {todoPending} to-dos pending</p>
           </section>
-          <svg viewBox="0 0 390 32" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 22, margin: "18px -16px -1px" }}>
-            <path d="M0 6 C90 4 140 28 200 28 C270 28 310 6 390 10 L390 32 L0 32 Z" fill={c.bg} />
-          </svg>
         </header>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "4px 16px 168px" }}>
