@@ -8,6 +8,7 @@ import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
 import { isMarketingMail, isRealConfirmation, reservationKey, shouldRemoveSaved } from "../features/travel/bookingMail.js";
 import { localToday as localBookingDay } from "../features/travel/countdown.js";
+import { applyMail, classifyPaymentMail, dedupeKey, dueReminderCount, groupReminders, mergeReminders, PAYMENT_QUERIES } from "../features/finance/paymentMail.js";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId, emailKey } from "../rtdbPaths.js";
 import { memberLookupRecords, resolveSharedHouseholdKey } from "../householdKey.js";
@@ -2410,6 +2411,24 @@ export default function PulseApp() {
   const [mlDate, setMlDate] = useState("");
   const [mlNote, setMlNote] = useState("");
   const [mlStatus, setMlStatus] = useState("pending"); // "pending" | "returned"
+  const [prSyncing, setPrSyncing] = useState(false);
+  const [prSyncMsg, setPrSyncMsg] = useState("");
+  const [prSyncedAt, setPrSyncedAt] = useState(() => localStorage.getItem("pulse_pay_synced_at") || "");
+  const prAutoSync = useRef(false);
+  const prSyncLock = useRef(false);
+
+  function readPayTombstones() {
+    try {
+      const list = JSON.parse(localStorage.getItem("pulse_pay_deleted") || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  }
+  function rememberPayTombstone(item) {
+    if (!item) return;
+    const list = readPayTombstones();
+    list.push({ id: item.id, gmailId: item.gmailId || "", dedupe: dedupeKey(item) });
+    localStorage.setItem("pulse_pay_deleted", JSON.stringify(list.slice(-300)));
+  }
 
   function prSave(items) { setPayReminders(items); localStorage.setItem("pulse_pay_reminders", JSON.stringify(items)); if (fwWorkspace?.fileIds?.payReminders && fwToken) fwWriteFile(fwWorkspace.fileIds.payReminders, items, fwToken); }
   function mlSave(items) { setMoneyLent(items); localStorage.setItem("pulse_money_lent", JSON.stringify(items)); if (fwWorkspace?.fileIds?.moneyLent && fwToken) fwWriteFile(fwWorkspace.fileIds.moneyLent, items, fwToken); }
@@ -2422,10 +2441,11 @@ export default function PulseApp() {
       minDue: parseFloat(prMinDue||"0"), totalDue: parseFloat(prTotalDue||"0"),
       statementDate: prStatementDate, creditLimit: parseFloat(prCreditLimit||"0")
     } : {};
-    const entry = { id: prEditId || Date.now().toString(), name: prName.trim(),
+    const previous = prEditId ? payReminders.find(r => r.id === prEditId) : null;
+    const entry = { ...(previous || {}), id: prEditId || `pay_${Date.now()}`, name: prName.trim(),
       amount: prCategory === "Credit Card" ? parseFloat(prTotalDue||"0") : parseFloat(prAmount),
       currency: prCurrency, dueDate: prDueDate, recurrence: prRecurrence,
-      category: prCategory, notes: prNotes.trim(), paid: false, ...ccFields };
+      category: prCategory, notes: prNotes.trim(), paid: previous ? !!previous.paid : false, ...ccFields };
     const updated = prEditId ? payReminders.map(r => r.id === prEditId ? entry : r) : [entry, ...payReminders];
     prSave(updated);
     setPrShowAdd(false); setPrEditId(null); setPrName(""); setPrAmount(""); setPrCurrency("USD"); setPrDueDate(""); setPrRecurrence("Monthly"); setPrCategory("Bill"); setPrNotes("");
@@ -2443,8 +2463,80 @@ export default function PulseApp() {
     }
     setPrShowAdd(true);
   }
-  function prDelete(id) { prSave(payReminders.filter(r => r.id !== id)); }
+  function prDelete(id) {
+    const item = payReminders.find(r => r.id === id);
+    rememberPayTombstone(item);
+    prSave(payReminders.filter(r => r.id !== id));
+  }
   function prTogglePaid(id) { prSave(payReminders.map(r => r.id === id ? { ...r, paid: !r.paid } : r)); }
+
+  async function syncPayReminders() {
+    if (prSyncLock.current) return;
+    const account = gAccounts.find(a => a.token && !a.expired);
+    const token = account?.token || fwToken;
+    if (!token) { setPrSyncMsg(gmailFailureMessage(401)); return; }
+    prSyncLock.current = true;
+    setPrSyncing(true);
+    setPrSyncMsg("Scanning Gmail for bills…");
+    const parsed = [];
+    let authFailed = 0;
+    try {
+      const seen = new Set();
+      for (const q of PAYMENT_QUERIES) {
+        const listRes = await fetch(
+          `https://www.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${encodeURIComponent(q)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!listRes.ok) {
+          if (listRes.status === 401 || listRes.status === 403) { authFailed = listRes.status; break; }
+          continue;
+        }
+        const listData = await listRes.json();
+        for (const msg of (listData.messages || []).slice(0, 12)) {
+          if (seen.has(msg.id)) continue;
+          seen.add(msg.id);
+          const msgRes = await fetch(
+            `https://www.googleapis.com/gmail/v1/users/me/messages/${msg.id}?format=full`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (!msgRes.ok) continue;
+          const msgData = await msgRes.json();
+          const subject = msgData.payload?.headers?.find(h => h.name === "Subject")?.value || "";
+          const body = messageText(msgData.payload) || msgData.snippet || "";
+          const mail = classifyPaymentMail(subject, body);
+          if (!mail) continue;
+          parsed.push({ ...mail, messageId: msg.id });
+        }
+      }
+      if (authFailed) {
+        saveGAccounts(gAccounts.map(a => a.token === token ? { ...a, expired: true } : a));
+        setPrSyncMsg(gmailFailureMessage(authFailed));
+      } else {
+        let current = [];
+        try { current = JSON.parse(localStorage.getItem("pulse_pay_reminders") || "[]"); } catch { current = []; }
+        const next = applyMail(current, parsed, readPayTombstones());
+        const added = next.filter(item => !current.some(prev => prev.id === item.id)).length;
+        prSave(next);
+        const stamp = new Date().toISOString();
+        localStorage.setItem("pulse_pay_synced_at", stamp);
+        setPrSyncedAt(stamp);
+        setPrSyncMsg(added > 0 ? `Found ${added} bill${added === 1 ? "" : "s"}.` : "No new bills in email.");
+      }
+    } catch {
+      setPrSyncMsg("Sync failed. Check the connection and try again.");
+    }
+    setPrSyncing(false);
+    prSyncLock.current = false;
+  }
+
+  useEffect(() => {
+    if (mainTab !== "finance") { prAutoSync.current = false; return; }
+    if (!fwToken || prAutoSync.current) return;
+    const last = Date.parse(localStorage.getItem("pulse_pay_synced_at") || "");
+    if (Number.isFinite(last) && Date.now() - last < 15 * 60 * 1000) return;
+    prAutoSync.current = true;
+    syncPayReminders();
+  }, [mainTab, fwToken]);
 
   function mlSubmit() {
     if (!mlFriend.trim() || !mlAmount || !mlDate) return;
@@ -3515,10 +3607,13 @@ export default function PulseApp() {
     // Load Finance data from Drive
     if (fwWorkspace?.fileIds?.payReminders && fwToken) {
       fwReadFile(fwWorkspace.fileIds.payReminders, fwToken).then(data => {
-        if (Array.isArray(data) && data.length > 0) {
-          setPayReminders(data);
-          localStorage.setItem("pulse_pay_reminders", JSON.stringify(data));
-        }
+        if (!Array.isArray(data) || data.length === 0) return;
+        let local = [];
+        try { local = JSON.parse(localStorage.getItem("pulse_pay_reminders") || "[]"); } catch { local = []; }
+        const merged = mergeReminders(local, data, readPayTombstones());
+        setPayReminders(merged);
+        localStorage.setItem("pulse_pay_reminders", JSON.stringify(merged));
+        if (merged.length !== data.length) fwWriteFile(fwWorkspace.fileIds.payReminders, merged, fwToken);
       });
     }
     if (fwWorkspace?.fileIds?.moneyLent && fwToken) {
@@ -5785,7 +5880,51 @@ export default function PulseApp() {
           const returnedLent = moneyLent.filter(r=>r.status==="returned");
           const totalPendingINR = pendingLent.filter(r=>r.currency==="INR").reduce((s,r)=>s+r.amount,0);
           const totalPendingUSD = pendingLent.filter(r=>r.currency==="USD").reduce((s,r)=>s+r.amount,0);
-          const overdueReminders = payReminders.filter(r=>!r.paid && r.dueDate < today);
+          const billToday = formatLocalDate(new Date());
+          const groupedBills = groupReminders(payReminders, billToday);
+          const dueCount = dueReminderCount(groupedBills);
+          const overdueReminders = groupedBills.overdue;
+          const billCard = (r) => {
+            const isOverdue = !r.paid && r.dueDate < billToday;
+            const isCreditCard = r.category === "Credit Card";
+            const isDueToday = !r.paid && r.dueDate === billToday;
+            const daysUntil = Math.ceil((new Date(r.dueDate+"T00:00:00") - new Date(billToday+"T00:00:00")) / 86400000);
+            return (
+            <div key={r.id} style={{background:T.bgCard,borderRadius:16,border:`1.5px solid ${isOverdue?"#EF4444":isDueToday?"#F59E0B":T.border}`,padding:"14px",marginBottom:10,opacity:r.paid?0.55:1}}>
+              <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
+                <div onClick={()=>prTogglePaid(r.id)} style={{width:24,height:24,borderRadius:8,border:`2px solid ${r.paid?"#16A34A":T.border}`,background:r.paid?"#16A34A":"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,marginTop:2}}>
+                  {r.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                </div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                    <div style={{fontSize:15,fontWeight:800,color:r.paid?T.textFaint:T.text,textDecoration:r.paid?"line-through":"none",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.name}</div>
+                    <div style={{fontSize:16,fontWeight:900,color:r.currency==="INR"?"#FF6B00":"#16A34A",flexShrink:0,marginLeft:8}}>{fmt(r.amount,r.currency)}</div>
+                  </div>
+                  <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap",alignItems:"center"}}>
+                    <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isOverdue?"rgba(239,68,68,0.12)":isDueToday?"rgba(245,158,11,0.12)":"rgba(99,102,241,0.10)",color:isOverdue?"#EF4444":isDueToday?"#F59E0B":"#6366F1",fontWeight:700}}>{isOverdue?"Overdue":isDueToday?"Due Today":daysUntil>0?`Due in ${daysUntil}d`:"Paid"}</span>
+                    <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>{r.recurrence}</span>
+                    <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>{r.category}</span>
+                    {r.autopay && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(14,165,233,0.12)",color:"#0284C7",fontWeight:700}}>Autopay</span>}
+                  </div>
+                  <div style={{fontSize:11,color:T.textFaint,marginTop:4}}>Due: {new Date(r.dueDate+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</div>
+                  {r.notes && <div style={{fontSize:11,color:T.textFaint,marginTop:2,fontStyle:"italic"}}>{r.notes}</div>}
+                  {isCreditCard && (
+                    <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
+                      {(r.cardBank || r.cardLast4) && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(99,102,241,0.10)",color:"#6366F1",fontWeight:700}}>{r.cardBank||"Card"}{r.cardLast4?" ···"+r.cardLast4:""}</span>}
+                      {r.totalDue>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(239,68,68,0.10)",color:"#EF4444",fontWeight:700}}>Total: {(r.currency==="INR"?"₹":"$")+Number(r.totalDue).toLocaleString()}</span>}
+                      {r.minDue>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(245,158,11,0.10)",color:"#F59E0B",fontWeight:700}}>Min: {(r.currency==="INR"?"₹":"$")+Number(r.minDue).toLocaleString()}</span>}
+                      {r.creditLimit>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>Limit: {(r.currency==="INR"?"₹":"$")+Number(r.creditLimit).toLocaleString()}</span>}
+                    </div>
+                  )}
+                </div>
+                <div style={{display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
+                  <div onClick={()=>prEdit(r)} style={{width:30,height:30,borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.textFaint} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
+                  <div onClick={()=>prDelete(r.id)} style={{width:30,height:30,borderRadius:8,background:"rgba(239,68,68,0.10)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></div>
+                </div>
+              </div>
+            </div>
+            );
+          };
           return (
           <div style={{flex:1,display:"flex",flexDirection:"column",padding:"0 0 100px",animation:"fadeIn 0.3s ease"}}>
             <ScreenHero title="Finance" subtitle={"Reminders and lending"} image={HEROES.finance} isDark={isDark} onBack={goHome} />
@@ -5804,7 +5943,7 @@ export default function PulseApp() {
             <div style={{padding:"0 16px 16px",display:"flex",gap:10}}>
               <div style={{flex:1,background:overdueReminders.length>0?"#be123c":chipOn,borderRadius:16,padding:"14px",color:"#fff"}}>
                 <div style={{fontSize:10,fontWeight:700,opacity:0.85,textTransform:"uppercase",letterSpacing:"0.06em"}}>Due Reminders</div>
-                <div style={{fontSize:26,fontWeight:900,marginTop:4}}>{payReminders.filter(r=>!r.paid).length}</div>
+                <div style={{fontSize:26,fontWeight:900,marginTop:4}}>{dueCount}</div>
                 {overdueReminders.length>0 && <div style={{fontSize:10,opacity:0.9,marginTop:2}}>{overdueReminders.length} overdue</div>}
               </div>
               <div style={{flex:1,background:chipOn,borderRadius:16,padding:"14px",color:"#fff"}}>
@@ -5827,12 +5966,16 @@ export default function PulseApp() {
             {/* ── PAYMENT REMINDERS TAB ── */}
             {finTab === "reminders" && (
               <div>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
-                  <div style={{fontSize:13,fontWeight:700,color:T.textFaint}}>{payReminders.length} reminder{payReminders.length!==1?"s":""}</div>
-                  <div onClick={()=>{setPrEditId(null);setPrName("");setPrAmount("");setPrCurrency("USD");setPrDueDate("");setPrRecurrence("Monthly");setPrCategory("Bill");setPrNotes("");setPrShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:chipOn,color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8,gap:8}}>
+                  <div style={{fontSize:13,fontWeight:700,color:T.textFaint}}>{dueCount} due</div>
+                  <div style={{display:"flex",gap:8}}>
+                    <div onClick={syncPayReminders} style={{display:"flex",alignItems:"center",padding:"8px 14px",borderRadius:12,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.text,fontWeight:700,fontSize:13,cursor:prSyncing?"default":"pointer",border:`1px solid ${T.border}`,opacity:prSyncing?0.7:1}}>{prSyncing?"Syncing…":"Sync email"}</div>
+                    <div onClick={()=>{setPrEditId(null);setPrName("");setPrAmount("");setPrCurrency("USD");setPrDueDate("");setPrRecurrence("Monthly");setPrCategory("Bill");setPrNotes("");setPrShowAdd(true);}} style={{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:12,background:chipOn,color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add
+                    </div>
                   </div>
                 </div>
+                <div role="status" style={{fontSize:12,color:T.textFaint,marginBottom:14}}>{prSyncMsg || (prSyncedAt ? "Mailbox checked." : "Not synced from email yet.")}{prSyncedAt ? ` Last synced ${new Date(prSyncedAt).toLocaleString()}.` : ""}</div>
 
                 {/* Add/Edit Reminder Form */}
                 {prShowAdd && (
@@ -5884,53 +6027,27 @@ export default function PulseApp() {
                 )}
 
                 {/* Reminder List */}
-                {payReminders.length === 0 && !prShowAdd && (
+                {dueCount === 0 && groupedBills.past.length === 0 && groupedBills.months.every(month => month.items.length === 0) && !prShowAdd && (
                   <div style={{textAlign:"center",padding:"40px 20px",color:T.textFaint}}>
                     <div style={{fontSize:40,marginBottom:12}}>💳</div>
                     <div style={{fontSize:16,fontWeight:700,color:T.text,marginBottom:6}}>No reminders yet</div>
-                    <div style={{fontSize:13}}>Add bills, subscriptions, or rent reminders</div>
+                    <div style={{fontSize:13}}>Add a bill, or sync payment mail after you sign in</div>
                   </div>
                 )}
-                {payReminders.map(r => {
-                  const isOverdue = !r.paid && r.dueDate < today;
-                  const isCreditCard = r.category === "Credit Card";
-                  const isDueToday = !r.paid && r.dueDate === today;
-                  const daysUntil = Math.ceil((new Date(r.dueDate+"T00:00:00") - new Date(today+"T00:00:00")) / 86400000);
-                  return (
-                  <div key={r.id} style={{background:T.bgCard,borderRadius:16,border:`1.5px solid ${isOverdue?"#EF4444":isDueToday?"#F59E0B":T.border}`,padding:"14px",marginBottom:10,opacity:r.paid?0.55:1}}>
-                    <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
-                      <div onClick={()=>prTogglePaid(r.id)} style={{width:24,height:24,borderRadius:8,border:`2px solid ${r.paid?"#16A34A":T.border}`,background:r.paid?"#16A34A":"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,marginTop:2}}>
-                        {r.paid && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
-                      </div>
-                      <div style={{flex:1,minWidth:0}}>
-                        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                          <div style={{fontSize:15,fontWeight:800,color:r.paid?T.textFaint:T.text,textDecoration:r.paid?"line-through":"none",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.name}</div>
-                          <div style={{fontSize:16,fontWeight:900,color:r.currency==="INR"?"#FF6B00":"#16A34A",flexShrink:0,marginLeft:8}}>{fmt(r.amount,r.currency)}</div>
-                        </div>
-                        <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap",alignItems:"center"}}>
-                          <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isOverdue?"rgba(239,68,68,0.12)":isDueToday?"rgba(245,158,11,0.12)":"rgba(99,102,241,0.10)",color:isOverdue?"#EF4444":isDueToday?"#F59E0B":"#6366F1",fontWeight:700}}>{isOverdue?"Overdue":isDueToday?"Due Today":daysUntil>0?`Due in ${daysUntil}d`:"Paid"}</span>
-                          <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>{r.recurrence}</span>
-                          <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>{r.category}</span>
-                        </div>
-                        <div style={{fontSize:11,color:T.textFaint,marginTop:4}}>Due: {new Date(r.dueDate+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</div>
-                        {r.notes && <div style={{fontSize:11,color:T.textFaint,marginTop:2,fontStyle:"italic"}}>{r.notes}</div>}
-                        {isCreditCard && (
-                          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
-                            {r.cardBank && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(99,102,241,0.10)",color:"#6366F1",fontWeight:700}}>{r.cardBank}{r.cardLast4?" ···"+r.cardLast4:""}</span>}
-                            {r.totalDue>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(239,68,68,0.10)",color:"#EF4444",fontWeight:700}}>Total: {(r.currency==="INR"?"₹":"$")+Number(r.totalDue).toLocaleString()}</span>}
-                            {r.minDue>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:"rgba(245,158,11,0.10)",color:"#F59E0B",fontWeight:700}}>Min: {(r.currency==="INR"?"₹":"$")+Number(r.minDue).toLocaleString()}</span>}
-                            {r.creditLimit>0 && <span style={{fontSize:11,padding:"3px 8px",borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",color:T.textFaint,fontWeight:600}}>Limit: {(r.currency==="INR"?"₹":"$")+Number(r.creditLimit).toLocaleString()}</span>}
-                          </div>
-                        )}
-                      </div>
-                      <div style={{display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
-                        <div onClick={()=>prEdit(r)} style={{width:30,height:30,borderRadius:8,background:isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.05)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.textFaint} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
-                        <div onClick={()=>prDelete(r.id)} style={{width:30,height:30,borderRadius:8,background:"rgba(239,68,68,0.10)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg></div>
-                      </div>
-                    </div>
+                {groupedBills.overdue.length > 0 && <div style={{fontSize:11,fontWeight:700,color:"#EF4444",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:8}}>Overdue ({groupedBills.overdue.length})</div>}
+                {groupedBills.overdue.map(billCard)}
+                {groupedBills.months.map(month => (
+                  <div key={month.key}>
+                    <div style={{fontSize:11,fontWeight:700,color:T.textFaint,textTransform:"uppercase",letterSpacing:"0.06em",margin:"12px 0 8px"}}>{month.label}</div>
+                    {month.items.map(billCard)}
                   </div>
-                  );
-                })}
+                ))}
+                {groupedBills.past.length > 0 && (
+                  <details style={{marginTop:8}}>
+                    <summary style={{minHeight:44,display:"flex",alignItems:"center",color:T.textFaint,fontWeight:700,cursor:"pointer"}}>Past ({groupedBills.past.length})</summary>
+                    {groupedBills.past.map(billCard)}
+                  </details>
+                )}
               </div>
             )}
 
