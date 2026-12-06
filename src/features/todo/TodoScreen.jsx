@@ -5,6 +5,7 @@ import { Sheet } from "../../components/ui/Sheet.jsx";
 import { EmptyState } from "../../components/ui/EmptyState.jsx";
 import { dueLabel, naturalDue, todoSections } from "./naturalDue.js";
 import { openTaskCount } from "./todoSync.js";
+import { emptyComposer, todoComposer } from "./composer.js";
 import { formatLocalDate } from "../../dates.js";
 
 const PRIORITY = {
@@ -12,16 +13,11 @@ const PRIORITY = {
   medium: { label: "Medium", color: "#b45309" },
   low: { label: "Low", color: "#047857" },
 };
-const PRIORITY_ORDER = ["medium", "high", "low"];
-
 export function TodoScreen({ isDark, items, members, assignee, onAssignee, onAdd, onToggle, onDelete, onUpdate, onRestore, onBack }) {
   const c = homePalette(isDark);
   const today = new Date();
-  const [text, setText] = useState("");
-  const [due, setDue] = useState("");
-  const [priority, setPriority] = useState("medium");
-  const [who, setWho] = useState(members[0] || "");
-  const [picker, setPicker] = useState(null);
+  const [composer, setComposer] = useState(emptyComposer);
+  const [picker, setPicker] = useState(false);
   const [burst, setBurst] = useState("");
   const [doneOpen, setDoneOpen] = useState(false);
   const [undo, setUndo] = useState(null);
@@ -33,17 +29,21 @@ export function TodoScreen({ isDark, items, members, assignee, onAssignee, onAdd
 
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
 
-  function add() {
-    if (!text.trim()) return;
-    onAdd(text.trim(), due, priority, who);
-    setText("");
-    setDue("");
+  function saveComposer() {
+    const next = todoComposer(composer, { type: "save" });
+    if (!next.saved) {
+      setComposer(next);
+      return;
+    }
+    const { id, text, due, priority, who } = next.saved;
+    if (id) onUpdate?.(id, { text, dueDate: due, priority, assignee: who });
+    else onAdd?.(text, due, priority, who);
+    setComposer(emptyComposer);
   }
 
   function chooseDate(value) {
-    if (picker?.id) onUpdate?.(picker.id, { dueDate: value });
-    else setDue(value);
-    setPicker(null);
+    setComposer((current) => todoComposer(current, { type: "change", patch: { due: value } }));
+    setPicker(false);
   }
 
   function remove(item) {
@@ -72,27 +72,15 @@ export function TodoScreen({ isDark, items, members, assignee, onAssignee, onAdd
   return (
     <>
       <ScreenHero title="To-Do" subtitle="Tasks for the household" image={HEROES.todo} isDark={isDark} onBack={onBack} />
-      <div style={{ padding: "4px 16px 32px" }}>
+      <div style={{ padding: "4px 16px 32px", color: c.ink }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 12 }}>
-          <Progress ratio={ratio} c={c} />
-          <div>
-            <div style={{ fontWeight: 800 }}>{sections.done.length} done</div>
+          <Progress ratio={ratio} done={open === 0} c={c} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, color: c.ink }}>{sections.done.length} done</div>
             <div style={{ color: c.muted, fontSize: 13 }}>{open === 0 ? "All caught up" : `${open} still open`}</div>
           </div>
+          <button type="button" onClick={() => setComposer(todoComposer(composer, { type: "open", who: members[0] || "" }))} style={send(c)}>Add</button>
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); add(); }} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input aria-label="Task" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task" style={{ ...field(c), flex: 1 }} />
-            {text.trim() && <button type="submit" aria-label="Add task" style={send(c)}>Add</button>}
-          </div>
-          <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
-            <button type="button" onClick={() => setPicker({ id: null })} style={chip(c, Boolean(due))}>{due ? dueLabel(due, today) : "Date"}</button>
-            <button type="button" aria-label="Priority" onClick={() => setPriority(PRIORITY_ORDER[(PRIORITY_ORDER.indexOf(priority) + 1) % PRIORITY_ORDER.length])} style={chip(c, true, PRIORITY[priority].color)}>{PRIORITY[priority].label}</button>
-            {members.map((name) => (
-              <button key={name} type="button" aria-pressed={who === name} onClick={() => setWho(name)} style={chip(c, who === name)}>{initials(name)}</button>
-            ))}
-          </div>
-        </form>
         <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 12 }} role="group" aria-label="Show tasks for">
           {["all", ...members].map((name) => (
             <button key={name} type="button" aria-pressed={assignee === name} onClick={() => onAssignee(name)} style={chip(c, assignee === name)}>{name === "all" ? "All" : name}</button>
@@ -106,19 +94,41 @@ export function TodoScreen({ isDark, items, members, assignee, onAssignee, onAdd
         )}
         {open === 0 && sections.done.length === 0 && <EmptyState isDark={isDark} title="Nothing on the list" body="Add a task. Pick a date from the calendar." />}
         {groups.map(([title, list, overdue]) => (
-          <Group key={title} title={title} items={list} overdue={overdue} c={c} isDark={isDark} today={today} burst={burst} onToggle={(item) => { setBurst(item.id); onToggle(item.id, item.done); }} onDelete={remove} onDate={(item) => setPicker({ id: item.id, due: item.dueDate })} />
+          <Group key={title} title={title} items={list} overdue={overdue} c={c} isDark={isDark} today={today} burst={burst} onToggle={(item) => { setBurst(item.id); onToggle(item.id, item.done); }} onDelete={remove} onEdit={(item) => setComposer(todoComposer(emptyComposer, { type: "edit", item }))} />
         ))}
         {sections.done.length > 0 && (
           <section>
             <button type="button" aria-expanded={doneOpen} onClick={() => setDoneOpen((v) => !v)} style={{ ...chip(c, false), width: "100%" }}>
               {doneOpen ? "Hide" : "Show"} completed ({sections.done.length})
             </button>
-            {doneOpen && <Group title="Completed" items={sections.done} c={c} isDark={isDark} today={today} burst={burst} done onToggle={(item) => onToggle(item.id, item.done)} onDelete={remove} onDate={(item) => setPicker({ id: item.id, due: item.dueDate })} />}
+            {doneOpen && <Group title="Completed" items={sections.done} c={c} isDark={isDark} today={today} burst={burst} done onToggle={(item) => onToggle(item.id, item.done)} onDelete={remove} onEdit={(item) => setComposer(todoComposer(emptyComposer, { type: "edit", item }))} />}
           </section>
         )}
       </div>
+      {composer.open && (
+        <Sheet title={composer.id ? "Edit task" : "Add a task"} isDark={isDark} onClose={() => setComposer(todoComposer(composer, { type: "cancel" }))}>
+          <form onSubmit={(e) => { e.preventDefault(); saveComposer(); }} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <input autoFocus aria-label="Task" value={composer.text} onChange={(e) => setComposer(todoComposer(composer, { type: "change", patch: { text: e.target.value } }))} placeholder="Add a task" style={field(c)} />
+            <button type="button" onClick={() => setPicker(true)} style={{ ...chip(c, Boolean(composer.due)), alignSelf: "flex-start" }}>{composer.due ? dueLabel(composer.due, today) : "Date"}</button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {Object.entries(PRIORITY).map(([id, meta]) => (
+                <button key={id} type="button" aria-pressed={composer.priority === id} onClick={() => setComposer(todoComposer(composer, { type: "change", patch: { priority: id } }))} style={chip(c, composer.priority === id, meta.color)}>{meta.label}</button>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="group" aria-label="Assignee">
+              {members.map((name) => (
+                <button key={name} type="button" aria-pressed={composer.who === name} onClick={() => setComposer(todoComposer(composer, { type: "change", patch: { who: name } }))} style={chip(c, composer.who === name)}>{name}</button>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" onClick={() => setComposer(todoComposer(composer, { type: "cancel" }))} style={{ ...chip(c, false), flex: 1 }}>Cancel</button>
+              <button type="submit" style={{ ...send(c), flex: 1 }}>{composer.id ? "Save" : "Add"}</button>
+            </div>
+          </form>
+        </Sheet>
+      )}
       {picker && (
-        <DateSheet isDark={isDark} value={picker.due || due} onClose={() => setPicker(null)} onPick={chooseDate} />
+        <DateSheet isDark={isDark} value={composer.due} onClose={() => setPicker(false)} onPick={chooseDate} />
       )}
     </>
   );
@@ -130,19 +140,19 @@ function memberMatch(assignee, filter) {
   return a === f || a.includes(f) || f.includes(a);
 }
 
-function Group({ title, items, c, isDark, today, onToggle, onDelete, onDate, done, overdue, burst }) {
+function Group({ title, items, c, isDark, today, onToggle, onDelete, onEdit, done, overdue, burst }) {
   if (!items.length) return null;
   return (
     <section style={{ marginBottom: 16 }}>
       <h2 style={{ fontSize: 13, letterSpacing: "0.06em", textTransform: "uppercase", color: overdue ? "#be123c" : c.muted }}>{title}</h2>
       {items.map((item) => (
-        <TaskCard key={item.id} item={item} c={c} isDark={isDark} today={today} done={done} overdue={overdue} burst={burst === item.id} onToggle={() => onToggle(item)} onDelete={() => onDelete(item)} onDate={() => onDate(item)} />
+        <TaskCard key={item.id} item={item} c={c} isDark={isDark} today={today} done={done} overdue={overdue} burst={burst === item.id} onToggle={() => onToggle(item)} onDelete={() => onDelete(item)} onEdit={() => onEdit(item)} />
       ))}
     </section>
   );
 }
 
-function TaskCard({ item, c, isDark, today, done, overdue, burst, onToggle, onDelete, onDate }) {
+function TaskCard({ item, c, isDark, today, done, overdue, burst, onToggle, onDelete, onEdit }) {
   const tone = PRIORITY[item.priority] || PRIORITY.medium;
   const [dx, setDx] = useState(0);
   const startX = useRef(0);
@@ -158,10 +168,10 @@ function TaskCard({ item, c, isDark, today, done, overdue, burst, onToggle, onDe
       >
         <button type="button" aria-label={done ? `Reopen ${item.text}` : `Complete ${item.text}`} onClick={onToggle} style={{ width: tokens.tap, height: tokens.tap, minWidth: tokens.tap, borderRadius: 99, border: `2px solid ${done ? tone.color : c.ink}`, background: done ? tone.color : "transparent", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{done ? "✓" : ""}</button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, textDecoration: done ? "line-through" : "none" }}>{item.text}</div>
+          <button type="button" onClick={onEdit} style={{ border: "none", background: "transparent", color: c.ink, fontWeight: 700, textAlign: "left", padding: 0, cursor: "pointer", textDecoration: done ? "line-through" : "none" }}>{item.text}</button>
           <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
-            {label && <button type="button" onClick={onDate} style={{ ...miniChip(c), color: overdue ? "#be123c" : c.ink }}>{label}</button>}
-            {!label && <button type="button" onClick={onDate} style={miniChip(c)}>Add date</button>}
+            {label && <button type="button" onClick={onEdit} style={{ ...miniChip(c), color: overdue ? "#be123c" : c.ink }}>{label}</button>}
+            {!label && <button type="button" onClick={onEdit} style={miniChip(c)}>Add date</button>}
           </div>
         </div>
         {item.assignee && <span aria-label={item.assignee} title={item.assignee} style={{ width: 32, height: 32, borderRadius: 99, display: "grid", placeItems: "center", background: c.chip, color: c.chipText, fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{initials(item.assignee)}</span>}
@@ -216,14 +226,15 @@ function DateSheet({ isDark, value, onClose, onPick }) {
   );
 }
 
-function Progress({ ratio, c }) {
+function Progress({ ratio, done, c }) {
   const r = 22;
   const circ = 2 * Math.PI * r;
+  const label = done ? "✓" : `${Math.round(ratio * 100)}%`;
   return (
-    <svg width="64" height="64" viewBox="0 0 64 64" aria-label={`${Math.round(ratio * 100)} percent done`}>
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-label={done ? "All done" : `${Math.round(ratio * 100)} percent done`}>
       <circle cx="32" cy="32" r={r} fill="none" stroke={c.glassBorder} strokeWidth="6" />
       <circle cx="32" cy="32" r={r} fill="none" stroke={c.ink} strokeWidth="6" strokeDasharray={`${circ * ratio} ${circ}`} strokeLinecap="round" transform="rotate(-90 32 32)" />
-      <text x="32" y="36" textAnchor="middle" fontSize="12" fill={c.ink} fontWeight="700">{Math.round(ratio * 100)}</text>
+      <text x="32" y="36" textAnchor="middle" fontSize={done ? "16" : "11"} fill={c.ink} fontWeight="700">{label}</text>
     </svg>
   );
 }
