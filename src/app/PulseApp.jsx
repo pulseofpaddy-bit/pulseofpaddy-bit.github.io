@@ -3894,6 +3894,7 @@ export default function PulseApp() {
 
   // ─── CALC STATE ────────────────────────────────────────
   const [calcTab, setCalcTab] = useState("discount");
+  const [calcMenu, setCalcMenu] = useState(false);
   // Discount
   const [discOrigPrice, setDiscOrigPrice] = useState("");
   const [discPercent, setDiscPercent]     = useState("");
@@ -4847,25 +4848,37 @@ export default function PulseApp() {
         {/* ─── CALC & CONVERT SCREEN ────────────────────────────────────────*/}
         {mainTab === "calc" && (
           <>
-            <ScreenHero title="Calc" subtitle={"Everyday tools"} image={HEROES.calc} isDark={isDark} onBack={goHome} />
-            <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
-              <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+            <ScreenHero title="Calc" subtitle={"Everyday tools"} image={HEROES.calc} isDark={isDark} onBack={goHome} action={(
+              <button type="button" aria-label="Calc menu" aria-expanded={calcMenu} onClick={()=>setCalcMenu(true)} style={{width:44,height:44,borderRadius:12,border:"1px solid rgba(255,255,255,0.28)",background:"#22264a",color:"#fff",cursor:"pointer",display:"grid",placeItems:"center",padding:0}}>
+                <svg width="18" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 1h18M1 7h18M1 13h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+              </button>
+            )} />
+            <div style={{padding:"8px 16px",borderBottom:`1px solid ${T.border}`,flexShrink:0}}>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div onClick={goHome} style={{cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",width:36,height:36,borderRadius:18,background:isDark?"rgba(255,255,255,0.08)":"rgba(0,0,0,0.05)",flexShrink:0,transition:"background 0.15s ease"}} title="Back to Home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
                 <h2 style={{fontSize:22,fontWeight:900,color:T.text,fontFamily:"Georgia,serif",letterSpacing:"-0.02em",margin:0}}>🧮 Calc & Convert</h2>
               </div>
-              {/* Tab pills */}
-              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2}}>
-                {[
-                  {id:"discount",  label:"% Discount", emoji:"🏷️"},
-                  {id:"interest",  label:"Interest",   emoji:"🏦"},
-                  {id:"currency",  label:"Currency",   emoji:"📱"},
-                  {id:"units",     label:"Units",      emoji:"📍"},
-                ].map(t => {
-                  const a = calcTab === t.id;
-                  return <div key={t.id} onClick={()=>setCalcTab(t.id)} style={{flexShrink:0,padding:"0 14px",minHeight:44,borderRadius:999,cursor:"pointer",fontSize:11,fontWeight:a?700:500,background:a?chipOn:(isDark?"rgba(255,255,255,0.07)":"rgba(0,0,0,0.05)"),color:a?"#fff":T.textMuted,transition:"all 0.15s"}}>{t.emoji} {t.label}</div>;
-                })}
-              </div>
             </div>
+            {calcMenu && (
+              <Sheet title="Calc" isDark={isDark} onClose={()=>setCalcMenu(false)}>
+                <div role="menu" aria-label="Calculators" style={{display:"flex",flexDirection:"column",gap:8}}>
+                  {[
+                    {id:"discount", label:"% Discount"},
+                    {id:"interest", label:"Interest"},
+                    {id:"currency", label:"Currency"},
+                    {id:"units", label:"Units"},
+                  ].map(tool => {
+                    const active = calcTab === tool.id;
+                    return (
+                      <button key={tool.id} type="button" role="menuitem" aria-checked={active} onClick={()=>{setCalcTab(tool.id);setCalcMenu(false);}} style={{minHeight:44,borderRadius:14,border:`1px solid ${active?"#22264a":T.border}`,background:active?(isDark?"rgba(158,182,255,0.18)":"rgba(34,38,74,0.08)"):T.bgCard,color:T.text,fontWeight:800,cursor:"pointer",textAlign:"left",padding:"0 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                        <span>{tool.label}</span>
+                        {active && <span aria-hidden="true">✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Sheet>
+            )}
 
             <div style={{flex:1,overflowY:"auto",padding:"16px 16px 32px"}}>
 
