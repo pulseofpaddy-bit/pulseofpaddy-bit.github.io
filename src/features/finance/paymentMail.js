@@ -208,43 +208,31 @@ export function applyMail(existing, parsed, tombstones) {
   return items;
 }
 
-function monthTitle(key) {
-  const [year, month] = key.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+function monthKey(today, offset) {
+  const [year, month] = String(today || "").slice(0, 7).split("-").map(Number);
+  const date = new Date(year, (month || 1) - 1 + offset, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export function groupReminders(items, today) {
-  const month = String(today || "").slice(0, 7);
-  const overdue = [];
-  const byMonth = new Map();
-  const past = [];
+  const thisKey = monthKey(today, 0);
+  const nextKey = monthKey(today, 1);
+  const buckets = new Map([[thisKey, []], [nextKey, []]]);
   for (const item of items || []) {
     const due = String(item?.dueDate || "");
     const itemMonth = /^\d{4}-\d{2}/.test(due) ? due.slice(0, 7) : "";
-    if (item?.paid && itemMonth && itemMonth < month) {
-      past.push(item);
-      continue;
-    }
-    if (!item?.paid && due && due < today) {
-      overdue.push(item);
-      continue;
-    }
-    const key = itemMonth && itemMonth >= month ? itemMonth : month;
-    if (!byMonth.has(key)) byMonth.set(key, []);
-    byMonth.get(key).push(item);
+    if (!buckets.has(itemMonth)) continue;
+    buckets.get(itemMonth).push(item);
   }
   const byDate = (a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || ""));
-  overdue.sort(byDate);
-  past.sort((a, b) => String(b.dueDate || "").localeCompare(String(a.dueDate || "")));
-  const months = [...byMonth.keys()].sort().map((key) => ({
-    key,
-    label: key === month ? "This month" : monthTitle(key),
-    items: byMonth.get(key).sort(byDate),
-  }));
-  return { overdue, months, past };
+  const months = [
+    { key: thisKey, label: "This month", items: buckets.get(thisKey).sort(byDate) },
+    { key: nextKey, label: "Next month", items: buckets.get(nextKey).sort(byDate) },
+  ].filter((month) => month.items.length > 0);
+  return { months };
 }
 
 export function dueReminderCount(grouped) {
-  const rows = [...(grouped?.overdue || []), ...(grouped?.months || []).flatMap((month) => month.items || [])];
+  const rows = (grouped?.months || []).flatMap((month) => month.items || []);
   return rows.filter((item) => item && !item.paid).length;
 }
