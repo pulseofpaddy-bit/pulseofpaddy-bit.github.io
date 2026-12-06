@@ -113,8 +113,8 @@ export function HomeScreen({
             </div>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.82 }}>{groceryPending} grocery left · {todoPending} to-dos pending</p>
           </section>
-          <svg viewBox="0 0 390 128" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 112, margin: "0 -16px -1px" }}>
-            <path d="M0 0 H390 V8 C348 10 292 124 176 124 C78 124 40 36 0 58 Z" fill={c.headerSolid} />
+          <svg viewBox="0 0 390 32" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "calc(100% + 32px)", height: 22, margin: "18px -16px -1px" }}>
+            <path d="M0 6 C90 4 140 28 200 28 C270 28 310 6 390 10 L390 32 L0 32 Z" fill={c.bg} />
           </svg>
         </header>
 
