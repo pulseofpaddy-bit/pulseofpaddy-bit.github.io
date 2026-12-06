@@ -5,7 +5,7 @@ import { Sheet } from "../../components/ui/Sheet.jsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { Input } from "../../components/ui/Input.jsx";
 import { EmptyState } from "../../components/ui/EmptyState.jsx";
-import { countdownLabel, tripGroups } from "./countdown.js";
+import { countdownLabel, partitionBookings, tripGroups } from "./countdown.js";
 
 export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, syncing, canSync, onSave, onDelete, onBack }) {
   const c = homePalette(isDark);
@@ -13,7 +13,9 @@ export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, s
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ type: types[0]?.id || "", name: "", date: "", time: "", notes: "" });
   const shown = filter === "all" ? trips : trips.filter((trip) => trip.type === filter);
-  const groups = tripGroups(shown);
+  const { upcoming, past } = partitionBookings(shown);
+  const groups = tripGroups(upcoming);
+  const pastGroups = tripGroups(past);
 
   return (
     <>
@@ -34,7 +36,7 @@ export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, s
             <button key={type.id} type="button" aria-pressed={filter === type.id} onClick={() => onFilter(type.id)} style={chip(c, filter === type.id)}>{type.label}</button>
           ))}
         </div>
-        {groups.length === 0 && <EmptyState isDark={isDark} title="No trips yet" body="Add a booking, or sync email after you connect Gmail." />}
+        {groups.length === 0 && <EmptyState isDark={isDark} title="No upcoming trips" body="Add a booking, or sync email after you connect Gmail. Past bookings stay below." />}
         {groups.map((group) => (
           <button key={group.name} type="button" onClick={() => setOpen(group)} style={{ display: "block", width: "100%", textAlign: "left", padding: 0, marginBottom: 12, border: `1px solid ${c.glassBorder}`, borderRadius: tokens.radius.xl, overflow: "hidden", background: c.glass, color: c.ink, cursor: "pointer", boxShadow: c.shadow }}>
             <div style={{ position: "relative", height: 120 }}>
@@ -47,6 +49,17 @@ export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, s
             </div>
           </button>
         ))}
+        {pastGroups.length > 0 && (
+          <details style={{ marginBottom: 12 }}>
+            <summary style={{ minHeight: tokens.tap, display: "flex", alignItems: "center", color: c.muted, fontWeight: 700, cursor: "pointer" }}>Past bookings ({past.length})</summary>
+            {pastGroups.map((group) => (
+              <button key={`past-${group.name}`} type="button" onClick={() => setOpen(group)} style={{ display: "block", width: "100%", textAlign: "left", marginTop: 8, padding: 12, border: `1px solid ${c.glassBorder}`, borderRadius: 16, background: c.glass, color: c.ink, cursor: "pointer" }}>
+                <div style={{ fontWeight: 800 }}>{group.name}</div>
+                <div style={{ fontSize: 13, color: c.muted }}>{countdownLabel(group.start)} · {group.bookings.length} booking{group.bookings.length === 1 ? "" : "s"}</div>
+              </button>
+            ))}
+          </details>
+        )}
         <button type="button" onClick={() => setAdding(true)} style={{ ...chip(c, true), width: "100%" }}>Add a booking</button>
       </div>
       {open && (
