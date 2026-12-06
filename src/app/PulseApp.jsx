@@ -1629,7 +1629,7 @@ export default function PulseApp() {
         if (notifiedToday[key]) return; // already fired today
         showNotification("🔔 Task due tomorrow!", {
           body: `"${t.text}" is due for ${t.assignee||"Family"}`,
-          icon: "/favicon.ico",
+          icon: "/favicon.ico?v=4",
           tag: `todo-due-${key}`, // prevents duplicate system-level banners
         });
         notifiedToday[key] = true;
