@@ -35,3 +35,14 @@ export function tripGroups(items) {
 export function localToday(today = new Date()) {
   return formatLocalDate(today);
 }
+
+export function partitionBookings(items, today = new Date()) {
+  const key = localToday(today);
+  const upcoming = [];
+  const past = [];
+  for (const item of items || []) {
+    if (item?.date && String(item.date) >= key) upcoming.push(item);
+    else past.push(item);
+  }
+  return { upcoming, past };
+}

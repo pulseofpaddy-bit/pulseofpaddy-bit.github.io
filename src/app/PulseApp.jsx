@@ -6,6 +6,8 @@ import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { mergeTodos } from "../features/todo/todoSync.js";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
+import { isMarketingMail, isRealConfirmation, reservationKey, shouldRemoveSaved } from "../features/travel/bookingMail.js";
+import { localToday as localBookingDay } from "../features/travel/countdown.js";
 import { checkIsOpen } from "../openingHours.js";
 import { folderKey, healthCollection, setHouseholdId, emailKey } from "../rtdbPaths.js";
 import { memberLookupRecords, resolveSharedHouseholdKey } from "../householdKey.js";
@@ -1907,6 +1909,7 @@ export default function PulseApp() {
   }
 
   function classifyResvEmail(subject, body) {
+    if (isMarketingMail(subject, body)) return null;
     const s = (subject + " " + body).toLowerCase();
     if (/flight|boarding pass|e-ticket|airline|depart|arrival|seat assignment|itinerary.*flight|book.*flight|flight.*book|air canada|delta|united|american airlines|southwest|lufthansa|emirates|indigo|air india|spicejet/.test(s)) return "✈️ Flight";
     // Hotel — broad match covering major chains and generic confirmation language
@@ -2125,7 +2128,6 @@ export default function PulseApp() {
             const msgData = await msgRes.json();
 
             const subject  = msgData.payload?.headers?.find(h=>h.name==="Subject")?.value || "";
-            const dateHdr  = msgData.payload?.headers?.find(h=>h.name==="Date")?.value || "";
             const body     = extractTextPart(msgData.payload) || msgData.snippet || "";
             if (!subject) continue;
 
@@ -2134,11 +2136,11 @@ export default function PulseApp() {
             if (!type) continue;
 
             const { name, date, confirmNo, address, notes, checkOut, time: parsedTime, checkInTime, checkOutTime } = extractResvFields(subject, body, type);
-            // Use email date as fallback only for non-hotel types (hotels must have a check-in date)
-            const fallbackDate = dateHdr ? new Date(dateHdr).toISOString().split("T")[0] : "";
-            const finalDate = date || (type !== "🏨 Hotel" ? fallbackDate : "");
-            console.log(`[RESV] date=${date} fallback=${fallbackDate} final=${finalDate} confirmNo=${confirmNo}`);
-            if (!finalDate) { console.warn(`[RESV] Skipping - no date found for: ${subject.slice(0,60)}`); continue; }
+            const finalDate = date || "";
+            if (!isRealConfirmation({ name, date: finalDate, confirmNo, notes, checkOut, checkInTime, type })) {
+              console.log(`[RESV] Skipping non-booking: ${subject.slice(0, 60)}`);
+              continue;
+            }
             // Skip if we already have this booking by confirmation number
             if (confirmNo && confirmNo.length >= 5) {
               const confKey = `${type}|${confirmNo}`;
@@ -2160,33 +2162,25 @@ export default function PulseApp() {
               partySize:"",
               confirmNo, address, notes, checkOut: checkOut || "",
               assignedTo: email,
-              past: new Date(finalDate + "T23:59:59") < new Date(),
+              past: finalDate < localBookingDay(),
               source: "gmail", sourceEmail: email, googleId, createdAt: Date.now(),
             };
 
-            // Save to Firebase for persistence (PATCH if already exists to update fields)
             try {
-              if (existingItem && existingItem.id) {
-                // Update existing item with new parsed fields
-                await fetch(`${RESV_URL}/${encodeURIComponent(existingItem.id)}.json`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ ...item, id: existingItem.id }),
-                });
+              if (existingItem && reservationKey(existingItem.id)) {
+                const ok = await mutateReservation(existingItem.id, "PATCH", item);
+                if (!ok) continue;
                 setResvItems(prev => {
-                  const updated = prev.map(r => r.googleId === googleId ? { ...r, ...item } : r);
+                  const updated = prev.map(r => r.googleId === googleId ? { ...r, ...item, id: existingItem.id } : r);
                   localStorage.setItem("pulse_resv_items", JSON.stringify(updated));
                   return updated;
                 });
-              } else {
-                await fetch(`${RESV_URL}.json`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ id: googleId, ...item }),
-                });
+              } else if (!existingItem) {
+                const created = await postReservation(item);
+                if (!created) continue;
                 setResvItems(prev => {
                   if (prev.some(r => r.googleId === googleId)) return prev;
-                  const updated = [...prev, { id: googleId, ...item }];
+                  const updated = [...prev, created];
                   localStorage.setItem("pulse_resv_items", JSON.stringify(updated));
                   return updated;
                 });
@@ -2239,6 +2233,32 @@ export default function PulseApp() {
 
   // Sync when Reservations tab opens OR when gAccounts first gets populated
   const resvSyncedRef = useRef(false);
+  const resvWriteFailed = useRef(new Set());
+  async function mutateReservation(id, method, body) {
+    const key = reservationKey(id);
+    const mark = `${id}:${method}`;
+    if (!key || resvWriteFailed.current.has(mark)) return false;
+    const res = await fetch(`${RESV_URL}/${encodeURIComponent(key)}.json`, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+      resvWriteFailed.current.add(mark);
+      return false;
+    }
+    return true;
+  }
+  async function postReservation(item) {
+    const res = await fetch(`${RESV_URL}.json`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.name) return null;
+    return { ...item, id: data.name };
+  }
   useEffect(() => {
     if (mainTab !== "reservations") { resvSyncedRef.current = false; return; }
     if (gAccounts.length === 0) return; // wait for accounts to be injected
@@ -2262,26 +2282,12 @@ export default function PulseApp() {
       const data = await fbGet(`${RESV_URL}.json`);
       if (data) {
         const validTypes = RESV_TYPES.map(t => t.id);
-        const allItems = Object.entries(data).map(([id, val]) => ({ id, ...val }));
-        // Remove invalid/phantom items (no name or unrecognised type) from Firebase
-        const invalid = allItems.filter(i => !i.name || !validTypes.includes(i.type));
-        for (const bad of invalid) {
-          try { await fetch(`${RESV_URL}/${encodeURIComponent(bad.id)}.json`, { method:"DELETE" }); } catch(e) {}
+        const allItems = Object.entries(data).map(([pushId, val]) => ({ ...(val && typeof val === "object" ? val : {}), id: pushId }));
+        const drop = allItems.filter(i => !i.name || !validTypes.includes(i.type) || shouldRemoveSaved(i));
+        for (const bad of drop) {
+          await mutateReservation(bad.id, "DELETE");
         }
-        const validItems = allItems.filter(i => i.name && validTypes.includes(i.type));
-        // One-time cleanup: for hotel items missing checkOut, clear googleId so they get re-parsed on next sync
-        for (const item of validItems) {
-          if (item.type === "🏨 Hotel" && !item.checkOut && item.googleId && item.id) {
-            try {
-              await fetch(`${RESV_URL}/${encodeURIComponent(item.id)}.json`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ googleId: null, checkInTime: null, checkOutTime: null }),
-              });
-              item.googleId = null; // so it gets re-parsed
-            } catch(e) {}
-          }
-        }
+        const validItems = allItems.filter(i => i.name && validTypes.includes(i.type) && !shouldRemoveSaved(i));
         // Deduplicate by googleId AND by confirmNo (same booking from 2 different emails)
         const seenGoogleIds = new Set();
         const seenConfirmNos = new Set();
@@ -2292,7 +2298,7 @@ export default function PulseApp() {
         for (const item of validItems) {
           if (item.googleId) {
             if (seenGoogleIds.has(item.googleId)) {
-              try { await fetch(`${RESV_URL}/${encodeURIComponent(item.id)}.json`, { method:"DELETE" }); } catch(e) {}
+              await mutateReservation(item.id, "DELETE");
               continue;
             }
             seenGoogleIds.add(item.googleId);
@@ -2301,7 +2307,7 @@ export default function PulseApp() {
           if (item.confirmNo && item.confirmNo.length >= 5) {
             const key = `${item.type}|${item.confirmNo}`;
             if (seenConfirmNos.has(key)) {
-              try { await fetch(`${RESV_URL}/${encodeURIComponent(item.id)}.json`, { method:"DELETE" }); } catch(e) {}
+              await mutateReservation(item.id, "DELETE");
               continue;
             }
             seenConfirmNos.add(key);
@@ -2311,15 +2317,15 @@ export default function PulseApp() {
           if (item.name && item.date) {
             const ndKey = `${item.type}|${item.name.slice(0,30).toLowerCase().replace(/\s+/g,"")}|${item.date}`;
             if (seenNameDates.has(ndKey)) {
-              try { await fetch(`${RESV_URL}/${encodeURIComponent(item.id)}.json`, { method:"DELETE" }); } catch(e) {}
+              await mutateReservation(item.id, "DELETE");
               continue;
             }
             seenNameDates.add(ndKey);
           }
           items.push(item);
         }
-        // Fix past flag based on check-in date (not email received date)
-        items.forEach(item => { item.past = new Date(item.date + "T23:59:59") < new Date(); });
+        const todayKey = localBookingDay();
+        items.forEach(item => { item.past = !item.date || item.date < todayKey; });
         items.sort((a, b) => new Date(a.date+" "+a.time) - new Date(b.date+" "+b.time));
         setResvItems(items);
         localStorage.setItem("pulse_resv_items", JSON.stringify(items));
@@ -2338,22 +2344,22 @@ export default function PulseApp() {
     setShowResvForm(false);
     setResvForm({ type:"", name:"", date:"", time:"", partySize:"", confirmNo:"", address:"", notes:"", assignedTo:"" });
     try {
-      const res = await fetch(`${RESV_URL}.json`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(item) });
-      const data = await res.json();
-      setResvItems(prev => { const updated = prev.map(i => i.id === tempId ? { ...i, id: data.name } : i); localStorage.setItem("pulse_resv_items", JSON.stringify(updated)); return updated; });
+      const created = await postReservation(item);
+      if (!created) return;
+      setResvItems(prev => { const updated = prev.map(i => i.id === tempId ? created : i); localStorage.setItem("pulse_resv_items", JSON.stringify(updated)); return updated; });
     } catch(e) {}
   }
 
   async function deleteResv(id) {
     if (!id) return;
     setResvItems(prev => { const updated = prev.filter(i => i.id !== id); localStorage.setItem("pulse_resv_items", JSON.stringify(updated)); return updated; });
-    try { await fetch(`${RESV_URL}/${encodeURIComponent(id)}.json`, { method:"DELETE" }); } catch(e) {}
+    await mutateReservation(id, "DELETE");
   }
 
   async function markResvPast(id, past) {
     if (!id) return;
     setResvItems(prev => prev.map(i => i.id === id ? { ...i, past: !past } : i));
-    try { await fetch(`${RESV_URL}/${encodeURIComponent(id)}.json`, { method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ past: !past }) }); } catch(e) {}
+    await mutateReservation(id, "PATCH", { past: !past });
   }
 
   // ─── CLOTHING STATE ────────────────────────────────────────
