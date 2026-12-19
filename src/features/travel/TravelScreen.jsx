@@ -7,7 +7,7 @@ import { Input } from "../../components/ui/Input.jsx";
 import { EmptyState } from "../../components/ui/EmptyState.jsx";
 import { countdownLabel, partitionBookings, tripGroups } from "./countdown.js";
 
-export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, syncing, canSync, onSave, onDelete, onBack }) {
+export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, syncing, canSync, syncMsg, needsReconnect, onReconnect, onSave, onDelete, onBack }) {
   const c = homePalette(isDark);
   const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -30,6 +30,14 @@ export function TravelScreen({ isDark, trips, types, filter, onFilter, onSync, s
         ) : null}
       />
       <div style={{ padding: "4px 16px 28px" }}>
+        {(syncMsg || needsReconnect) && (
+          <div role="status" style={{ margin: "0 0 12px" }}>
+            <div style={{ fontSize: 13, color: needsReconnect ? "#be123c" : c.muted }}>{needsReconnect ? "Gmail session expired. Sign in again to reconnect Gmail." : syncMsg}</div>
+            {needsReconnect && onReconnect ? (
+              <button type="button" onClick={onReconnect} style={{ marginTop: 4, minHeight: 36, border: "none", background: "transparent", color: c.ink, fontWeight: 800, cursor: "pointer", padding: 0 }}>Sign in again</button>
+            ) : null}
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 12 }}>
           <button type="button" aria-pressed={filter === "all"} onClick={() => onFilter("all")} style={chip(c, filter === "all")}>All</button>
           {types.map((type) => (

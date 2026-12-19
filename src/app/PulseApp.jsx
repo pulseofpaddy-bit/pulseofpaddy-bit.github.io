@@ -6,7 +6,7 @@ import { DoctorsScreen } from "../features/doctors/DoctorsScreen.jsx";
 import { mergeTodos } from "../features/todo/todoSync.js";
 import { TodoScreen } from "../features/todo/TodoScreen.jsx";
 import { TravelScreen } from "../features/travel/TravelScreen.jsx";
-import { isMarketingMail, isRealConfirmation, reservationKey, shouldRemoveSaved } from "../features/travel/bookingMail.js";
+import { extractBookingDate, isMarketingMail, isRealConfirmation, reservationKey, shouldRemoveSaved, TRAVEL_QUERIES, TRAVEL_QUERY_LIMIT } from "../features/travel/bookingMail.js";
 import { localToday as localBookingDay } from "../features/travel/countdown.js";
 import { applyMail, classifyPaymentMail, dedupeKey, dueReminderCount, groupReminders, mergeReminders, PAYMENT_QUERIES } from "../features/finance/paymentMail.js";
 import { checkIsOpen } from "../openingHours.js";
@@ -1962,6 +1962,8 @@ export default function PulseApp() {
       const m = body.match(/(\d{4}-\d{2}-\d{2})/);
       if (m) date = m[1];
     }
+    // Flights, cars, and events label the travel day instead of check-in.
+    if (!date) date = extractBookingDate(subject, body);
 
     // ── Check-out date ───────────────────────────────────────────────
     let checkOut = "";
@@ -2039,26 +2041,12 @@ export default function PulseApp() {
     // Also dedup by hotel name + date (catches same booking from different emails when no confirmNo)
     const processedNameDate = new Set((currentResvItems || []).filter(r => r.name && r.date).map(r => `${r.type}|${r.name.slice(0,30).toLowerCase().replace(/\s+/g,"")}|${r.date}`));
 
-    // Gmail search queries — using simple subject: syntax that Gmail API reliably supports
-    const QUERIES = [
-      // Flights
-      { q: 'subject:"booking confirmation" OR subject:"flight confirmation" OR subject:"e-ticket" OR subject:"boarding pass" newer_than:180d', hint: "flight" },
-      // Hotels — broad: catch "Your Reservation at ..."
-      { q: 'subject:"Your Reservation" newer_than:180d', hint: "hotel-resv" },
-      // Hotels — confirmed stay
-      { q: 'subject:"reservation" subject:"confirmed" newer_than:180d', hint: "hotel-confirmed" },
-      // Hotels — chain names
-      { q: 'subject:"hotel" OR subject:"inn" OR subject:"suites" OR subject:"resort" newer_than:180d', hint: "hotel-chain" },
-      // Car rental
-      { q: 'subject:"car rental" OR subject:"rental confirmation" newer_than:180d', hint: "car" },
-      // Events
-      { q: 'subject:"event confirmation" OR subject:"ticket" OR subject:"booking confirmed" newer_than:180d', hint: "event" },
-    ];
+    const QUERIES = TRAVEL_QUERIES;
 
     try {
       for (const { q, hint } of QUERIES) {
         const listRes = await fetch(
-          `https://www.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${encodeURIComponent(q)}`,
+          `https://www.googleapis.com/gmail/v1/users/me/messages?maxResults=${TRAVEL_QUERY_LIMIT}&q=${encodeURIComponent(q)}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (!listRes.ok) {
@@ -2081,7 +2069,7 @@ export default function PulseApp() {
         }
         const listData = await listRes.json();
         console.log(`[RESV] Query ${hint}: found ${(listData.messages||[]).length} messages`);
-        for (const msg of (listData.messages || []).slice(0, 10)) {
+        for (const msg of (listData.messages || []).slice(0, TRAVEL_QUERY_LIMIT)) {
           try {
             const googleId = `gmail_resv_${email}_${msg.id}`;
             const existingItem = (currentResvItems || []).find(r => r.googleId === googleId);
@@ -4717,6 +4705,9 @@ export default function PulseApp() {
             onFilter={setResvFilterType}
             canSync={gAccounts.length > 0}
             syncing={Object.values(gSyncing).some(Boolean)}
+            syncMsg={Object.values(gSyncMsg).filter(Boolean).slice(-1)[0] || ""}
+            needsReconnect={gAccounts.some(a => a.expired) || Object.values(gSyncMsg).some(msg => /401|403|expired|reconnect/i.test(String(msg || "")))}
+            onReconnect={fwGoogleLogin}
             onSync={() => { void syncAllAccounts(); }}
             onSave={(draft) => saveResv(draft)}
             onDelete={deleteResv}
